@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { CATEGORIES, TOOLS } from "@/lib/tools";
 import { PaletteButton } from "./palette";
@@ -9,12 +8,30 @@ export const ATECH_URL = "https://atechwebsolutions.com";
 export const WHATSAPP_URL =
   "https://wa.me/2349067160056?text=" + encodeURIComponent("Hello ATECH, I ran your SEO tools and I'd like help fixing my website.");
 
+function BrandMark() {
+  return (
+    <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="brand-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#22d3ee" />
+          <stop offset=".5" stopColor="#3d47ff" />
+          <stop offset="1" stopColor="#7c5cff" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="14" fill="url(#brand-g)" />
+      <circle cx="28" cy="28" r="14" fill="none" stroke="#fff" strokeWidth="5" />
+      <path d="M38.5 38.5 49 49" stroke="#fff" strokeWidth="6.5" strokeLinecap="round" />
+      <path d="m21.5 28.5 4.5 4.5 8.5-9" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="wrap bar">
         <Link href="/" className="brand" aria-label="ATECH SEO Tools, home">
-          <Image src="/logo-small.png" alt="" width={32} height={32} priority />
+          <BrandMark />
           <span>
             ATECH SEO Tools <small className="hide-sm">by ATECH Web Solutions</small>
           </span>

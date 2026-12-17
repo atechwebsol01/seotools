@@ -140,6 +140,9 @@ pre,
   font-weight: 700;
   font-size: 1.05rem;
 }
+.brand svg {
+  flex: none;
+}
 .brand small {
   font-weight: 500;
   color: var(--muted);

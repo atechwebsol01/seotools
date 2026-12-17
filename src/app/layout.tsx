@@ -20,9 +20,8 @@ export const metadata: Metadata = {
     "Free, honest SEO tools: full website audit, page speed and Core Web Vitals, meta tags, broken links, robots.txt, sitemaps, SSL, DNS and AI search readiness. No sign-up, no ads.",
   applicationName: "ATECH SEO Tools",
   authors: [{ name: "ATECH Web Solutions", url: "https://atechwebsolutions.com" }],
-  icons: { icon: "/logo-small.png", apple: "/logo-small.png" },
   openGraph: { type: "website", siteName: "ATECH SEO Tools", locale: "en" },
-  twitter: { card: "summary_large_image", site: "@atechtoolsorg" },
+  twitter: { card: "summary_large_image", site: "@atechwebsol" },
 };
 
 export const viewport: Viewport = {
