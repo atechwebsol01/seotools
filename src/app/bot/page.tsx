@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { USER_AGENT_PUBLIC } from "@/lib/bot-info";
+
+export const metadata: Metadata = {
+  title: "About our crawler (ATECH-SEOTools bot)",
+  description: "What the ATECH-SEOTools crawler is, when it visits, and how to block it.",
+  alternates: { canonical: "/bot" },
+};
+
+export default function BotPage() {
+  return (
+    <div className="wrap prose" style={{ paddingTop: "2rem" }}>
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link href="/">Home</Link> › About our crawler
+      </nav>
+      <h1>About the ATECH-SEOTools crawler</h1>
+      <p>
+        If you saw this user agent in your logs, someone used <Link href="/">ATECH SEO Tools</Link> to check your website:
+      </p>
+      <pre className="code" style={{ whiteSpace: "pre-wrap" }}>
+        {USER_AGENT_PUBLIC}
+      </pre>
+      <h2>What it does</h2>
+      <p>
+        It only visits when a person runs a check, and only fetches what that check needs: the page they entered, its
+        images and links (to check they work), robots.txt, the sitemap and a few sample addresses from it. It doesn&apos;t
+        crawl whole sites, fill in forms or log in, and it never contacts private network addresses.
+      </p>
+      <p>
+        Each check is limited in size and time, and every visitor is limited to a small number of checks a minute.
+      </p>
+      <h2>How to block it</h2>
+      <p>Add this to your robots.txt, or block the user agent on your server:</p>
+      <pre className="code">{"User-agent: ATECH-SEOTools\nDisallow: /"}</pre>
+      <h2>Contact</h2>
+      <p>
+        Questions or problems: <a href="https://atechwebsolutions.com">ATECH Web Solutions</a>.
+      </p>
+    </div>
+  );
+}

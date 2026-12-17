@@ -1,0 +1,55 @@
+import {
+  Bot,
+  Braces,
+  CalendarClock,
+  ChartColumn,
+  Code,
+  FileCog,
+  FileText,
+  Gauge,
+  Heading,
+  Image,
+  LockKeyhole,
+  Network,
+  Route,
+  ScanSearch,
+  Search,
+  ServerCog,
+  Share2,
+  Sparkles,
+  Tags,
+  Type,
+  Unlink,
+  Waypoints,
+  type LucideIcon,
+} from "lucide-react";
+
+const ICONS: Record<string, LucideIcon> = {
+  Bot,
+  Braces,
+  CalendarClock,
+  ChartColumn,
+  Code,
+  FileCog,
+  FileText,
+  Gauge,
+  Heading,
+  Image,
+  LockKeyhole,
+  Network,
+  Route,
+  ScanSearch,
+  Search,
+  ServerCog,
+  Share2,
+  Sparkles,
+  Tags,
+  Type,
+  Unlink,
+  Waypoints,
+};
+
+export function ToolIcon({ name, size = 20 }: { name: string; size?: number }) {
+  const Icon = ICONS[name] ?? Search;
+  return <Icon size={size} aria-hidden="true" />;
+}

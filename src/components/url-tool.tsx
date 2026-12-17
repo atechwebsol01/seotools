@@ -1,0 +1,156 @@
+"use client";
+
+import { ArrowRight, TriangleAlert } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Report } from "@/lib/report";
+import { ReportView } from "./report/report-view";
+
+export async function runTool(slug: string, url: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Report> {
+  const res = await fetch(`/api/tools/${slug}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url, ...extra }),
+    signal,
+  });
+  let data: Report | { error: string };
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(res.status === 504 ? "The check took too long. Try again, or a smaller page." : "Our server didn't answer properly. Please try again.");
+  }
+  if (!res.ok || "error" in data) throw new Error("error" in data ? data.error : `Error ${res.status}`);
+  return data;
+}
+
+export function useElapsed(running: boolean) {
+  const [tick, setTick] = useState<{ start: number; now: number } | null>(null);
+  useEffect(() => {
+    if (!running) return;
+    const start = Date.now();
+    const id = setInterval(() => setTick({ start, now: Date.now() }), 500);
+    return () => {
+      clearInterval(id);
+      setTick(null);
+    };
+  }, [running]);
+  return running && tick ? Math.floor((tick.now - tick.start) / 1000) : 0;
+}
+
+interface Props {
+  slug: string;
+  name: string;
+  placeholder?: string;
+  /** Shown while waiting, e.g. "Running Lighthouse on a simulated phone". */
+  waiting?: string;
+  strategies?: boolean;
+}
+
+export function UrlTool({ slug, name, placeholder = "example.com", waiting, strategies = false }: Props) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const initial = params.get("url") ?? "";
+  const [value, setValue] = useState(initial);
+  const [strategy, setStrategy] = useState<"mobile" | "desktop">(params.get("strategy") === "desktop" ? "desktop" : "mobile");
+  const [report, setReport] = useState<Report | null>(null);
+  const [error, setError] = useState("");
+  const [running, setRunning] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const elapsed = useElapsed(running);
+  const ran = useRef(false);
+
+  const run = useCallback(
+    async (url: string, strat: "mobile" | "desktop") => {
+      if (!url.trim()) return;
+      controller.current?.abort();
+      const ctl = new AbortController();
+      controller.current = ctl;
+      setRunning(true);
+      setError("");
+      setReport(null);
+      try {
+        const r = await runTool(slug, url.trim(), strategies ? { strategy: strat } : {}, ctl.signal);
+        setReport(r);
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setError((e as Error).message);
+      } finally {
+        if (controller.current === ctl) setRunning(false);
+      }
+    },
+    [slug, strategies],
+  );
+
+  useEffect(() => {
+    if (initial && !ran.current) {
+      ran.current = true;
+      void run(initial, strategy);
+    }
+  }, [initial, run, strategy]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = value.trim();
+    if (!url) return;
+    const q = new URLSearchParams({ url });
+    if (strategies && strategy === "desktop") q.set("strategy", "desktop");
+    router.replace(`?${q.toString()}`, { scroll: false });
+    void run(url, strategy);
+  };
+
+  return (
+    <div>
+      <form className="url-form" onSubmit={submit} role="search">
+        <label htmlFor={`${slug}-url`} className="sr-only">
+          Website address
+        </label>
+        <input
+          id={`${slug}-url`}
+          className="field"
+          type="text"
+          inputMode="url"
+          autoComplete="url"
+          spellCheck={false}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          required
+        />
+        <button className="btn btn-primary" type="submit" disabled={running}>
+          {running ? "Checking…" : "Check"} <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </form>
+      {strategies && (
+        <div className="row" style={{ marginTop: "0.75rem" }}>
+          <span className="hint" style={{ margin: 0 }}>
+            Test as:
+          </span>
+          <div className="seg" role="group" aria-label="Device">
+            {(["mobile", "desktop"] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={strategy === s} onClick={() => setStrategy(s)}>
+                {s === "mobile" ? "Phone" : "Desktop"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div aria-live="polite">
+        {running && (
+          <div className="loading">
+            <span className="spinner" aria-hidden="true" />
+            <span>
+              {waiting ?? `Running ${name.toLowerCase()}`}… {elapsed > 2 ? `${elapsed}s` : ""}
+              {elapsed > 12 && <span className="hint"> Big pages and slow servers take longer.</span>}
+            </span>
+          </div>
+        )}
+        {error && (
+          <div className="error-box" style={{ marginTop: "1rem" }}>
+            <TriangleAlert size={18} aria-hidden="true" />
+            <div>{error}</div>
+          </div>
+        )}
+      </div>
+      {report && <ReportView report={report} title={name} />}
+    </div>
+  );
+}
