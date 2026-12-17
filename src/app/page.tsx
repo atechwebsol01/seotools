@@ -49,8 +49,7 @@ export default function Home() {
               See what&apos;s holding your website <span className="grad-text">back on Google</span>
             </h1>
             <p className="lede">
-              One audit checks speed, search basics, broken links, security and AI search readiness, and tells you in plain words
-              what to fix first.
+              Checks speed, Google basics, broken links, security and AI search, then tells you what to fix first.
             </p>
             <HeroForm />
             <div className="trust">
@@ -78,27 +77,27 @@ export default function Home() {
 
       <section className="section">
         <div className="wrap">
-          <h2>Built to be useful, not to fill a list</h2>
+          <h2>What you get</h2>
           <div className="features">
             <div className="feature">
               <ShieldCheck aria-hidden="true" color="var(--cyan)" />
-              <h3>Fixes, not just scores</h3>
-              <p>Every warning says why it matters and exactly what to change, often with the code to paste.</p>
+              <h3>The fix for each problem</h3>
+              <p>Each warning says what to change, often with the code to paste.</p>
             </div>
             <div className="feature">
               <Sparkles aria-hidden="true" color="var(--cyan)" />
-              <h3>Ready for AI search</h3>
-              <p>Check whether ChatGPT, Perplexity and other assistants can read and cite you, and add llms.txt and schema.</p>
+              <h3>AI search</h3>
+              <p>See whether ChatGPT and Perplexity can read your site.</p>
             </div>
             <div className="feature">
               <EyeOff aria-hidden="true" color="var(--cyan)" />
-              <h3>No ads, no tracking walls</h3>
-              <p>No pop-ups, no sign-up to see results, no selling your data. Share any report with a link.</p>
+              <h3>No ads, no sign-up</h3>
+              <p>Results are free to see. Nothing is stored.</p>
             </div>
             <div className="feature">
               <Zap aria-hidden="true" color="var(--cyan)" />
               <h3>Open source</h3>
-              <p>MIT licensed. Read the code, suggest a tool, or run your own copy for your agency.</p>
+              <p>MIT licence. Read the code or run your own copy.</p>
             </div>
           </div>
         </div>

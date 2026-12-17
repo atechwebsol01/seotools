@@ -380,15 +380,18 @@ export async function imageSections({ page }: LoadedPage): Promise<Section[]> {
     );
   }
 
-  // Weigh up to 30 images with HEAD requests.
+  // Weigh up to 30 images with HEAD requests. Ask the way a browser does: image CDNs
+  // (Unsplash, Cloudinary, imgix...) pick WebP or AVIF from this header, and without it
+  // they send JPEG and the format check would blame the site for it.
+  const asBrowser = { accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8" };
   const sample = [...new Map(imgs.map((i) => [i.src, i])).values()].filter((i) => /^https?:/.test(i.src)).slice(0, 30);
   const weighed = await mapLimit(sample, 6, async (img) => {
     try {
-      const res = await safeFetch(img.src, { method: "HEAD", timeoutMs: 6000 });
+      const res = await safeFetch(img.src, { method: "HEAD", timeoutMs: 6000, headers: asBrowser });
       let size = Number(res.headers["content-length"] ?? 0);
       let type = res.headers["content-type"] ?? "";
       if (res.status === 405 || res.status === 403 || !size) {
-        const got = await safeFetch(img.src, { timeoutMs: 8000, maxBytes: 8 * 1024 * 1024, readBody: true });
+        const got = await safeFetch(img.src, { timeoutMs: 8000, maxBytes: 8 * 1024 * 1024, readBody: true, headers: asBrowser });
         size = got.transferBytes || got.bytes;
         type = got.headers["content-type"] ?? type;
       }
