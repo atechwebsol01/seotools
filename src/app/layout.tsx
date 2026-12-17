@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: "%s | ATECH SEO Tools",
   },
   description:
-    "Free, honest SEO tools: full website audit, page speed and Core Web Vitals, meta tags, broken links, robots.txt, sitemaps, SSL, DNS and AI search readiness. No sign-up, no ads.",
+    "Free website audit and SEO tools: page speed, meta tags, broken links, sitemaps, SSL, DNS and AI search. No sign-up, no ads.",
   applicationName: "ATECH SEO Tools",
   authors: [{ name: "ATECH Web Solutions", url: "https://atechwebsolutions.com" }],
   openGraph: { type: "website", siteName: "ATECH SEO Tools", locale: "en" },

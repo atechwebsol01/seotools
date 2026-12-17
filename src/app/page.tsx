@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { EyeOff, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { HireCta } from "@/components/chrome";
 import { HeroForm } from "@/components/hero-form";
 import { HeroVisual } from "@/components/hero-visual";
 import { ToolGrid } from "@/components/tool-grid";
 import { SITE_URL, TOOLS } from "@/lib/tools";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const FAQ: [string, string][] = [
   ["Are the tools really free?", "Yes. No account, no trial, no limit beyond a fair-use cap per minute so one visitor can't slow the site for everyone."],
