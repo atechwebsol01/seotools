@@ -71,7 +71,7 @@ export function RobotsTxtGenerator() {
         </div>
         <div>
           <span className="lbl">AI crawlers</span>
-          <div className="seg" role="group" aria-label="AI crawlers" style={{ flexWrap: "wrap" }}>
+          <div className="seg" role="group" aria-label="AI crawlers">
             {(
               [
                 ["search-only", "Allow AI search, block training"],

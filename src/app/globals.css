@@ -656,6 +656,8 @@ details.faq p {
 }
 .seg {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   overflow: hidden;
@@ -676,17 +678,23 @@ details.faq p {
 
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.25rem;
 }
 @media (max-width: 860px) {
   .two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .form-grid {
   display: grid;
   gap: 0.9rem;
+}
+/* the SERP tool needs a column as wide as Google’s desktop result */
+@media (min-width: 861px) {
+  .two-col.wide-right {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 660px);
+  }
 }
 
 /* ------------------------------------------------------------- report */
@@ -747,6 +755,11 @@ details.faq p {
   font-size: 0.9rem;
   color: var(--muted);
   word-break: break-all;
+}
+.report-head .checked {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
 }
 .report-head h2 {
   margin: 0 0 0.25rem;
@@ -1073,6 +1086,19 @@ pre.code {
 .serp.mobile {
   max-width: 400px;
 }
+/* The desktop preview keeps Google's real width, so the title is cut where Google cuts it;
+   on a phone its column scrolls sideways instead of widening the page. */
+.serp-col {
+  min-width: 0;
+  max-width: 100%;
+}
+.serp-col.desktop {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.serp-col.desktop .serp {
+  width: 640px;
+}
 .serp.mobile .title {
   white-space: normal;
   display: -webkit-box;
@@ -1143,7 +1169,7 @@ pre.code {
 /* audit layout */
 .audit-grid {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 240px minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
 }
@@ -1185,7 +1211,7 @@ pre.code {
 }
 @media (max-width: 900px) {
   .audit-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .audit-nav {
     position: static;
@@ -1328,7 +1354,7 @@ pre.code {
     --muted: #555;
   }
   .audit-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .table-wrap {
     max-height: none;

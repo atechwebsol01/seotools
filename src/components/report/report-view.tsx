@@ -67,6 +67,8 @@ export function ReportActions({ report }: { report: Report }) {
   );
 }
 
+const CHECKED = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
 export function ReportView({ report, title }: { report: Report; title: string }) {
   return (
     <div>
@@ -75,9 +77,8 @@ export function ReportView({ report, title }: { report: Report; title: string })
           {report.score !== undefined && <ScoreRing score={report.score} />}
           <div>
             <h2>{title}</h2>
-            <div className="target">
-              {report.target} · {new Date(report.checkedAt).toLocaleString()}
-            </div>
+            <div className="target">{report.target}</div>
+            <div className="checked">Checked {CHECKED.format(new Date(report.checkedAt))}</div>
             <div style={{ marginTop: "0.6rem" }}>
               <Counts report={report} />
             </div>

@@ -39,7 +39,7 @@ export function SerpPreviewTool() {
   );
   const [url, setUrl] = useState("https://seotools.atechwebsolutions.com/");
   return (
-    <div className="two-col">
+    <div className="two-col wide-right">
       <div className="form-grid">
         <div>
           <label className="lbl" htmlFor="sp-title">
@@ -62,14 +62,14 @@ export function SerpPreviewTool() {
           <input id="sp-url" className="field" value={url} onChange={(e) => setUrl(e.target.value)} />
         </div>
       </div>
-      <div style={{ display: "grid", gap: "1rem", alignContent: "start" }}>
-        <div>
+      <div style={{ display: "grid", gap: "1rem", alignContent: "start", minWidth: 0 }}>
+        <div className="serp-col desktop">
           <div className="hint" style={{ marginBottom: "0.4rem" }}>
             Desktop
           </div>
           <SerpCard preview={{ kind: "serp", url, title, description }} />
         </div>
-        <div>
+        <div className="serp-col">
           <div className="hint" style={{ marginBottom: "0.4rem" }}>
             Phone
           </div>

@@ -182,13 +182,13 @@ export function SectionView({ section }: { section: Section }) {
       {section.findings && section.findings.length > 0 && <FindingList findings={section.findings} />}
       {section.preview?.kind === "serp" && (
         <div className="row" style={{ alignItems: "flex-start", gap: "1rem" }}>
-          <div>
+          <div className="serp-col desktop">
             <div className="hint" style={{ marginBottom: "0.4rem" }}>
               Desktop
             </div>
             <SerpCard preview={section.preview} />
           </div>
-          <div>
+          <div className="serp-col">
             <div className="hint" style={{ marginBottom: "0.4rem" }}>
               Phone
             </div>
