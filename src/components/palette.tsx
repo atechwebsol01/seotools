@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AUDIT, TOOLS } from "@/lib/tools";
 import { ToolIcon } from "./icons";
 
@@ -23,7 +23,16 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [from, setFrom] = useState<DOMRect | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Origin-aware: the dialog grows out of the button that opened it.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!open || !el) return;
+    const r = el.getBoundingClientRect();
+    el.style.transformOrigin = from ? `${from.left + from.width / 2 - r.left}px ${from.top + from.height / 2 - r.top}px` : "50% 0%";
+  }, [open, from]);
   const router = useRouter();
 
   useEffect(() => {
@@ -38,6 +47,7 @@ export function CommandPalette() {
         e.preventDefault();
         setOpen((o) => {
           if (!o) {
+            setFrom(null);
             setQuery("");
             setActive(0);
             setTimeout(() => input.current?.focus(), 0);
@@ -48,7 +58,11 @@ export function CommandPalette() {
         setOpen(false);
       }
     };
-    const onOpen = show;
+    // Grow from the button that opened it (origin-aware); from the top centre for Ctrl K.
+    const onOpen = (e: Event) => {
+      setFrom((e as CustomEvent<DOMRect | undefined>).detail ?? null);
+      show();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("open-palette", onOpen);
     return () => {
@@ -66,6 +80,7 @@ export function CommandPalette() {
   return (
     <div className="palette-backdrop" onMouseDown={() => setOpen(false)}>
       <div
+        ref={box}
         className="palette"
         role="dialog"
         aria-modal="true"
@@ -119,8 +134,14 @@ export function CommandPalette() {
 
 export function PaletteButton() {
   return (
-    <button type="button" className="hide-sm" onClick={() => window.dispatchEvent(new Event("open-palette"))}>
-      <Search size={16} aria-hidden="true" /> Find a tool <span className="kbd">Ctrl K</span>
+    <button
+      type="button"
+      className="find-btn"
+      aria-label="Find a tool"
+      onClick={(e) => window.dispatchEvent(new CustomEvent("open-palette", { detail: e.currentTarget.getBoundingClientRect() }))}
+    >
+      <Search size={16} aria-hidden="true" />
+      <span className="hide-sm">Find a tool</span> <span className="kbd hide-sm">Ctrl K</span>
     </button>
   );
 }

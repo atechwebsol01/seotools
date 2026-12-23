@@ -1,8 +1,11 @@
 "use client";
 
 import { Download, Printer } from "lucide-react";
+import { useState } from "react";
+import { useGlide } from "../glide";
 import { allFindings, type Report } from "@/lib/report";
 import { CopyButton, ScoreRing, SectionView, StatusIcon } from "./parts";
+import { GetFixed } from "../get-fixed";
 
 export function reportAsText(report: Report): string {
   const lines = [`${report.tool} — ${report.target}`, `Checked ${new Date(report.checkedAt).toUTCString()}`];
@@ -60,7 +63,12 @@ export function ReportActions({ report }: { report: Report }) {
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadJson(report)}>
         <Download size={14} aria-hidden="true" /> JSON
       </button>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()}>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
+          // Closed <details> don't print their contents: open the item lists first.
+          document.querySelectorAll<HTMLDetailsElement>(".finding details").forEach((d) => (d.open = true));
+          window.print();
+        }}
+      >
         <Printer size={14} aria-hidden="true" /> Print / PDF
       </button>
     </div>
@@ -69,9 +77,26 @@ export function ReportActions({ report }: { report: Report }) {
 
 const CHECKED = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-export function ReportView({ report, title }: { report: Report; title: string }) {
+/** All findings, or only the ones to act on: long reports bury the problems. */
+export function FindingFilter({ value, onChange }: { value: "all" | "problems"; onChange: (v: "all" | "problems") => void }) {
+  const group = useGlide<HTMLDivElement>(value);
   return (
-    <div>
+    <div className="seg glide no-print" ref={group} role="group" aria-label="Show">
+      <span className="pill-bg" aria-hidden="true" />
+      <button type="button" aria-pressed={value === "all"} onClick={() => onChange("all")}>
+        Everything
+      </button>
+      <button type="button" aria-pressed={value === "problems"} onClick={() => onChange("problems")}>
+        Problems only
+      </button>
+    </div>
+  );
+}
+
+export function ReportView({ report, title }: { report: Report; title: string }) {
+  const [show, setShow] = useState<"all" | "problems">("all");
+  return (
+    <div className={`report-in ${show === "problems" ? "only-problems" : ""}`}>
       <div className="report-head">
         <div style={{ display: "flex", gap: "1.25rem", alignItems: "center" }}>
           {report.score !== undefined && <ScoreRing score={report.score} />}
@@ -82,13 +107,18 @@ export function ReportView({ report, title }: { report: Report; title: string })
             <div style={{ marginTop: "0.6rem" }}>
               <Counts report={report} />
             </div>
+
           </div>
         </div>
-        <ReportActions report={report} />
+        <div style={{ display: "grid", gap: "0.6rem", justifyItems: "start" }}>
+          <ReportActions report={report} />
+          <FindingFilter value={show} onChange={setShow} />
+        </div>
       </div>
       {report.sections.map((s) => (
         <SectionView key={s.id} section={s} />
       ))}
+      <GetFixed report={report} title={title} />
     </div>
   );
 }

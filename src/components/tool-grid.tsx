@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { AUDIT, CATEGORIES, TOOLS, type Category } from "@/lib/tools";
 import { ToolIcon } from "./icons";
 import { matches } from "./palette";
+import { useGlide } from "./glide";
 
 export function ToolGrid() {
   const [query, setQuery] = useState("");
@@ -15,6 +16,7 @@ export function ToolGrid() {
     [query, cat],
   );
   const grouped = query || cat !== "all";
+  const chips = useGlide<HTMLDivElement>(cat);
   return (
     <div>
       <div className="toolbar">
@@ -31,7 +33,8 @@ export function ToolGrid() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="chips" role="group" aria-label="Filter by category">
+        <div className="chips glide" ref={chips} role="group" aria-label="Filter by category">
+          <span className="pill-bg" aria-hidden="true" />
           <button type="button" className="chip" aria-pressed={cat === "all"} onClick={() => setCat("all")}>
             All
           </button>

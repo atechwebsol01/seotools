@@ -1318,6 +1318,7 @@ pre.code {
   padding-top: 12vh;
 }
 .palette {
+  animation: palette-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   width: min(620px, 100% - 2rem);
   background: var(--panel);
   border: 1px solid var(--line-strong);
@@ -1376,12 +1377,289 @@ pre.code {
   border: 0;
 }
 
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.palette-backdrop {
+  animation: fade-in 0.2s ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Tap pill glide: one pill moves to the pressed option. */
+.glide {
+  position: relative;
+  isolation: isolate;
+}
+.glide .pill-bg {
+  display: none;
+}
+.glide[data-glide="on"] .pill-bg {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  width: var(--pill-w);
+  height: var(--pill-h);
+  transform: translate(var(--pill-x), var(--pill-y));
+  background: var(--blue);
+  border-radius: inherit;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.chips.glide[data-glide="on"] .pill-bg {
+  border-radius: 999px;
+}
+.seg.glide[data-glide="on"] .pill-bg {
+  border-radius: 8px;
+}
+.glide[data-glide="on"] [aria-pressed="true"] {
+  background: transparent;
+  border-color: transparent;
+  color: #fff;
+}
+.seg.glide button {
+  position: relative;
+  transition: color 0.2s ease;
+}
+.seg.glide {
+  overflow: visible;
+  padding: 2px;
+  flex-wrap: nowrap;
+}
+
+/* Skeleton handoff: blocks the size of a result, then the result fades in. */
+.skeleton,
+.sk-section {
+  animation: fade-in 0.2s ease-out;
+}
+.skeleton {
+  margin-top: 1.25rem;
+}
+.sk-head {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+  padding: 1.25rem 0;
+}
+.sk-ring {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  flex: none;
+}
+.sk-lines {
+  display: grid;
+  gap: 0.6rem;
+  flex: 1;
+}
+.sk-row {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 0.6rem;
+}
+.sk-ring,
+.sk-lines i,
+.sk-row i {
+  display: block;
+  background: linear-gradient(90deg, var(--panel-2) 25%, var(--line) 50%, var(--panel-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.sk-lines i,
+.sk-row i {
+  height: 0.8rem;
+  border-radius: 6px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.rsection,
+.report-in {
+  animation: fade-in 0.25s ease-out;
+}
+
+/* Problems only */
+.only-problems .finding.pass,
+.only-problems .finding.info {
+  display: none;
+}
+
+/* Audit button: fills as checks finish */
+.run-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.run-btn.busy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(255, 255, 255, 0.22);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+  transition: transform 0.3s ease-out;
+}
+.run-btn.busy:disabled {
+  opacity: 1;
+}
+.find-btn {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette,
+  .palette-backdrop,
+  .skeleton,
+  .sk-section,
+  .rsection,
+  .report-in,
+  .sk-ring,
+  .sk-lines i,
+  .sk-row i {
+    animation: none;
+  }
+  .glide[data-glide="on"] .pill-bg,
+  .run-btn.busy::before {
+    transition: none;
+  }
+}
+
+/* ----------------------------------------------------------- get it fixed */
+.get-fixed {
+  margin: 1.5rem 0;
+  border-radius: 20px;
+  padding: 1.5rem;
+  border: 1px solid var(--line-strong);
+  background:
+    radial-gradient(60% 120% at 0% 0%, rgba(34, 211, 238, 0.12), transparent 60%),
+    radial-gradient(60% 120% at 100% 100%, rgba(124, 92, 255, 0.16), transparent 60%),
+    var(--panel);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.get-fixed h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.35rem;
+}
+.get-fixed p {
+  margin: 0 0 0.9rem;
+  color: var(--ink-2);
+}
+.gf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.get-fixed .field {
+  margin-bottom: 0.6rem;
+}
+.get-fixed .btn {
+  min-height: 44px;
+}
+.gf-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  .get-fixed,
+  .gf-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Button to progress: the submit button carries its own busy and done states. */
+.progress-btn {
+  position: relative;
+  overflow: hidden;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+.progress-btn.busy::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.85);
+  transform-origin: left;
+  animation: btn-progress 1.4s ease-in-out infinite;
+}
+.progress-btn.done,
+.progress-btn.done:disabled {
+  background: var(--pass);
+  opacity: 1;
+}
+.progress-btn.done svg {
+  animation: btn-tick 0.3s ease-out;
+}
+@keyframes btn-progress {
+  0% {
+    transform: translateX(-100%) scaleX(0.4);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.4);
+  }
+}
+@keyframes btn-tick {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-btn,
+  .progress-btn.busy::after,
+  .progress-btn.done svg {
+    animation: none;
+    transition: none;
+  }
+}
+
 @media print {
   .site-header,
   .site-footer,
   .no-print,
-  .audit-nav {
+  .audit-nav,
+  .url-form,
+  .picker,
+  .crumbs,
+  .seg,
+  .section,
+  .cta,
+  .row:has(> .seg) {
     display: none !important;
+  }
+  .finding details > ul {
+    display: block;
+  }
+  .rsection {
+    break-inside: avoid-page;
+  }
+  .report-head::before {
+    content: "ATECH SEO Tools · seotools.atechwebsolutions.com";
+    display: block;
+    font-size: 0.8rem;
+    color: #555;
+    margin-bottom: 0.5rem;
+    width: 100%;
   }
   :root {
     --bg: #fff;

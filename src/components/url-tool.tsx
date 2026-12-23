@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Report } from "@/lib/report";
 import { ReportView } from "./report/report-view";
 import { WHATSAPP_URL } from "@/lib/links";
+import { useGlide } from "./glide";
 
 export async function runTool(slug: string, url: string, extra: Record<string, unknown> = {}, signal?: AbortSignal): Promise<Report> {
   const res = await fetch(`/api/tools/${slug}`, {
@@ -62,6 +63,7 @@ export function UrlTool({ slug, name, placeholder = "example.com", waiting, stra
   const [running, setRunning] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const elapsed = useElapsed(running);
+  const seg = useGlide<HTMLDivElement>(strategy);
   const ran = useRef(false);
 
   const run = useCallback(
@@ -129,7 +131,8 @@ export function UrlTool({ slug, name, placeholder = "example.com", waiting, stra
           <span className="hint" style={{ margin: 0 }}>
             Test as:
           </span>
-          <div className="seg" role="group" aria-label="Device">
+          <div className="seg glide" ref={seg} role="group" aria-label="Device">
+            <span className="pill-bg" aria-hidden="true" />
             {(["mobile", "desktop"] as const).map((s) => (
               <button key={s} type="button" aria-pressed={strategy === s} onClick={() => setStrategy(s)}>
                 {s === "mobile" ? "Phone" : "Desktop"}
@@ -139,6 +142,7 @@ export function UrlTool({ slug, name, placeholder = "example.com", waiting, stra
         </div>
       )}
       <div aria-live="polite">
+        {running && <ReportSkeleton />}
         {running && (
           <div className="loading">
             <span className="spinner" aria-hidden="true" />
@@ -175,6 +179,27 @@ export function ErrorBox({ message, fix }: { message: string; fix?: string }) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Placeholder blocks shaped like a report, so the result settles in without a jump. */
+export function ReportSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="skeleton" aria-hidden="true">
+      <div className="sk-head">
+        <span className="sk-ring" />
+        <span className="sk-lines">
+          <i style={{ width: "40%" }} />
+          <i style={{ width: "65%" }} />
+        </span>
+      </div>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="sk-row">
+          <i style={{ width: `${70 - i * 9}%` }} />
+          <i style={{ width: `${45 + i * 7}%` }} />
+        </div>
+      ))}
     </div>
   );
 }

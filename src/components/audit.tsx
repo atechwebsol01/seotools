@@ -8,7 +8,8 @@ import { allFindings, scoreFindings, type Finding, type Report, type Section } f
 import { AreaPicker } from "./area-picker";
 import { ErrorBox, runTool } from "./url-tool";
 import { FindingList, ScoreRing, SectionView, StatusIcon, scoreColour } from "./report/parts";
-import { ReportActions } from "./report/report-view";
+import { FindingFilter, ReportActions } from "./report/report-view";
+import { GetFixed } from "./get-fixed";
 
 type CallState = { status: "running" } | { status: "done"; report: Report } | { status: "error"; error: string; fix?: string };
 
@@ -38,6 +39,7 @@ export function Audit() {
   const [results, setResults] = useState<Record<string, CallState>>({});
   const ran = useRef(false);
   const generation = useRef(0);
+  const [show, setShow] = useState<"all" | "problems">("all");
 
   const start = useCallback((url: string, ids: string[]) => {
     const gen = ++generation.current;
@@ -137,8 +139,22 @@ export function Audit() {
           onChange={(e) => setValue(e.target.value)}
           required
         />
-        <button className="btn btn-primary" type="submit" disabled={running > 0}>
-          {running ? "Checking…" : checks.length === AREAS.length ? "Audit" : "Check"} <ArrowRight size={16} aria-hidden="true" />
+        <button
+          className={`btn btn-primary run-btn ${running ? "busy" : ""}`}
+          type="submit"
+          disabled={running > 0}
+          aria-busy={running > 0}
+          style={{ ["--p" as string]: total ? (total - running) / total : 0 }}
+        >
+          <span className="run-label">
+            {running ? (
+              `Checking ${total - running} of ${total}`
+            ) : (
+              <>
+                {checks.length === AREAS.length ? "Audit" : "Check"} <ArrowRight size={16} aria-hidden="true" />
+              </>
+            )}
+          </span>
         </button>
       </form>
       <AreaPicker value={checks} onChange={setChecks} disabled={running > 0} />
@@ -159,10 +175,13 @@ export function Audit() {
                 </div>
               </div>
             </div>
-            {combined && <ReportActions report={combined} />}
+            <div style={{ display: "grid", gap: "0.6rem", justifyItems: "start" }}>
+              {combined && <ReportActions report={combined} />}
+              <FindingFilter value={show} onChange={setShow} />
+            </div>
           </div>
 
-          <div className="audit-grid">
+          <div className={`audit-grid ${show === "problems" ? "only-problems" : ""}`}>
             <nav className="audit-nav" aria-label="Audit sections">
               {top.length > 0 && <a href="#top-fixes">Top fixes</a>}
               {areas.map((a) => {
@@ -189,6 +208,7 @@ export function Audit() {
                   <div className="rsection">
                     <FindingList findings={top.map((f) => ({ ...f, title: `${f.area}: ${f.title}` }))} />
                   </div>
+                  {combined && <GetFixed report={combined} title={full ? "Website audit" : "Custom check"} />}
                 </section>
               )}
               {areas.map((a) => {
@@ -203,8 +223,16 @@ export function Audit() {
                       const r = results[c.slug];
                       if (!r || r.status === "running")
                         return (
-                          <div key={c.slug} className="rsection loading">
-                            <span className="spinner" aria-hidden="true" /> {c.label}…
+                          <div key={c.slug} className="rsection sk-section" aria-busy="true">
+                            <h3>{c.label}…</h3>
+                            <div className="sk-row" aria-hidden="true">
+                              <i style={{ width: "62%" }} />
+                              <i style={{ width: "48%" }} />
+                            </div>
+                            <div className="sk-row" aria-hidden="true">
+                              <i style={{ width: "54%" }} />
+                              <i style={{ width: "70%" }} />
+                            </div>
                           </div>
                         );
                       if (r.status === "error")
