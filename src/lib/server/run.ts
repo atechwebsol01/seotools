@@ -10,7 +10,8 @@ import {
   socialSections,
   structuredDataSections,
 } from "./tools/onpage";
-import { aiSections, linkSections, redirectSections, robotsSections, sitemapSections } from "./tools/site";
+import { linkSections, redirectSections, robotsSections, sitemapSections } from "./tools/site";
+import { aiSections } from "./tools/ai";
 import { bulkStatusSections, crawlSections } from "./tools/crawl";
 import { emailSections } from "./tools/email";
 import { techSections } from "./tools/techstack";

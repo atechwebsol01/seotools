@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { allFindings, scoreFindings, type Report } from "@/lib/report";
 import { HEAVY, RUNNERS } from "@/lib/server/run";
 import { allow, clientKey } from "@/lib/server/rate-limit";
+import { Blocked } from "@/lib/server/page";
 import { FetchRefused, normaliseTarget } from "@/lib/server/safe-fetch";
 
 export const runtime = "nodejs";
@@ -52,6 +53,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/tools/[slug
     const report: Report = { tool: slug, target, checkedAt: new Date().toISOString(), score, sections };
     return NextResponse.json(report, { headers: { "cache-control": "no-store" } });
   } catch (error) {
+    if (error instanceof Blocked) return NextResponse.json({ error: error.message, fix: error.fix, blocked: true }, { status: 422 });
     if (error instanceof FetchRefused) return NextResponse.json({ error: error.message }, { status: 422 });
     console.error(`[${slug}]`, error);
     return NextResponse.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });

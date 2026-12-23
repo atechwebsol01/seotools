@@ -4,6 +4,7 @@ import tls from "node:tls";
 import type { Finding, Metric, Section, Status } from "@/lib/report";
 import { FetchRefused, normaliseTarget, safeFetch, safeLookup } from "../safe-fetch";
 import { kb, plural } from "../page";
+import { blockFix, blockMessage, detectBlock } from "../blocked";
 import { auditFix, auditItems, type PsiDetails } from "./psi-details";
 import { emailFindings } from "./email";
 
@@ -52,20 +53,37 @@ export async function headerSections(target: string): Promise<Section[]> {
   const res = await safeFetch(target, { maxBytes: 1024 * 1024 });
   const h = res.headers;
   const findings: Finding[] = [];
+  const block = detectBlock(res.status, h, res.body);
+  if (block) {
+    findings.push({
+      id: "firewall",
+      status: "warn",
+      title: `A ${block.by === "a firewall" ? "firewall" : block.by} check answered our request`,
+      detail: `${blockMessage(new URL(res.finalUrl).host, block, res.status)} The headers below are the firewall's, which may differ from your pages'.`,
+      fix: blockFix(block),
+    });
+  }
   findings.push(
     res.status < 400
       ? { id: "status", status: "pass", title: `Server answered ${res.status} ${res.statusText}` }
       : { id: "status", status: "fail", title: `Server answered ${res.status} ${res.statusText}` },
   );
+  // Connecting (DNS, TCP, TLS) depends on the distance between our server and theirs;
+  // only the wait after that says whether their server is slow.
   findings.push(
-    res.ttfbMs < 600
-      ? { id: "ttfb", status: "pass", title: `First byte in ${res.ttfbMs} ms` }
+    res.waitMs < 600
+      ? {
+          id: "ttfb",
+          status: "pass",
+          title: `Server answered in ${res.waitMs} ms`,
+          detail: `First byte after ${res.ttfbMs} ms from our server, ${res.connectMs} ms of it spent connecting.`,
+        }
       : {
           id: "ttfb",
-          status: res.ttfbMs > 1500 ? "fail" : "warn",
-          title: `Slow first byte: ${res.ttfbMs} ms`,
-          detail: "Measured from our server. Under 600 ms is good; a slow server delays everything else.",
-          fix: "Add page caching (a CDN or your host's cache), check slow database queries, or move to faster hosting.",
+          status: res.waitMs > 1800 ? "fail" : "warn",
+          title: `Slow server: ${res.waitMs} ms before the first byte`,
+          detail: `That's the time the server took once we were connected (connecting took another ${res.connectMs} ms). Under 600 ms is good; a slow server delays everything else on the page.`,
+          fix: "Add page caching (your host's cache, a caching plugin or a CDN), check slow database queries and plugins, or move to faster hosting.",
         },
   );
   const encoding = h["content-encoding"];
@@ -151,7 +169,7 @@ export async function headerSections(target: string): Promise<Section[]> {
       title: "Response",
       metrics: [
         { label: "Status", value: String(res.status), status: res.status < 400 ? "pass" : "fail" },
-        { label: "First byte", value: `${res.ttfbMs} ms`, status: res.ttfbMs < 600 ? "pass" : "warn" },
+        { label: "Server time", value: `${res.waitMs} ms`, status: res.waitMs < 600 ? "pass" : res.waitMs > 1800 ? "fail" : "warn", hint: `First byte ${res.ttfbMs} ms` },
         { label: "Total time", value: `${res.totalMs} ms` },
         { label: "HTTP version", value: protocol, status: protocol === "HTTP/1.1" && https ? "warn" : "pass" },
         { label: "Size", value: `${kb(res.transferBytes)} sent` },
@@ -555,17 +573,24 @@ export async function domainSections(target: string): Promise<Section[]> {
   const domain = registrableDomain(hostFrom(target));
   let data: RdapDomain | null = null;
   let problem = "";
-  try {
-    const res = await safeFetch(`https://rdap.org/domain/${domain}`, {
-      headers: { accept: "application/rdap+json, application/json" },
-      timeoutMs: 12_000,
-      maxBytes: 1024 * 1024,
-    });
-    if (res.status === 200) data = JSON.parse(res.body) as RdapDomain;
-    else if (res.status === 404) problem = `No registration record for ${domain}: it may not be registered, or its registry doesn't publish RDAP data.`;
-    else problem = `The registry answered ${res.status} for ${domain}.`;
-  } catch {
-    problem = `The registry for .${domain.split(".").pop()} didn't answer in time. Some country registries (including .ng) run slow or unreliable RDAP servers; your registrar's dashboard shows the dates.`;
+  // rdap.org forwards to the registry's own server. Registries can be slow, so one retry.
+  for (let attempt = 0; attempt < 2 && !data; attempt++) {
+    try {
+      const res = await safeFetch(`https://rdap.org/domain/${domain}`, {
+        headers: { accept: "application/rdap+json, application/json" },
+        timeoutMs: 12_000,
+        maxBytes: 1024 * 1024,
+      });
+      if (res.status === 200) {
+        data = JSON.parse(res.body) as RdapDomain;
+        problem = "";
+      } else if (res.status === 404) {
+        problem = `No registration record for ${domain}: it may not be registered, or its registry doesn't publish RDAP data (some country registries, including .ng, don't).`;
+        break;
+      } else problem = `The registry answered ${res.status} for ${domain}.`;
+    } catch {
+      problem = `The registry for .${domain.split(".").pop()} didn't answer in time. Try again in a minute; your registrar's dashboard also shows the dates.`;
+    }
   }
   if (!data) throw new FetchRefused(problem || `No registration record for ${domain}.`);
   const tried = domain;
@@ -653,22 +678,58 @@ interface PsiResponse {
   error?: { message: string };
 }
 
+/** Lighthouse errors worth one more try: they come from Google's test browser, not the site. */
+const PSI_TRANSIENT = /UNKNOWN_ERROR|Execution context was destroyed|PROTOCOL_TIMEOUT|Target closed|NO_NAVSTART|internal error|backend error|deadline/i;
+
+async function callPsi(api: URL, timeoutMs: number): Promise<{ status: number; data: PsiResponse | null }> {
+  try {
+    const res = await fetch(api, { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+    const text = await res.text();
+    try {
+      return { status: res.status, data: JSON.parse(text) as PsiResponse };
+    } catch {
+      return { status: res.status, data: null };
+    }
+  } catch {
+    return { status: 0, data: null };
+  }
+}
+
 export async function speedSections(target: string, strategy: "mobile" | "desktop" = "mobile"): Promise<Section[]> {
-  const url = normaliseTarget(target).toString();
+  const started = Date.now();
+  let url = normaliseTarget(target).toString();
+  // Lighthouse sometimes fails part way through a redirect (example.com to www),
+  // so follow redirects ourselves and test the final address.
+  let redirectedFrom = "";
+  try {
+    const first = await safeFetch(url, { maxBytes: 64 * 1024, timeoutMs: 10_000 });
+    if (first.finalUrl !== url && first.status < 400) {
+      redirectedFrom = url;
+      url = first.finalUrl;
+    }
+  } catch (error) {
+    if (error instanceof FetchRefused && /doesn't exist|private|ports|username/.test(error.message)) throw error;
+  }
   const api = new URL("https://www.googleapis.com/pagespeedonline/v5/runPagespeed");
   api.searchParams.set("url", url);
   api.searchParams.set("strategy", strategy);
   for (const c of ["performance", "accessibility", "best-practices", "seo"]) api.searchParams.append("category", c);
   if (process.env.PAGESPEED_API_KEY) api.searchParams.set("key", process.env.PAGESPEED_API_KEY);
-  const res = await fetch(api, { signal: AbortSignal.timeout(90_000), cache: "no-store" });
-  const data = (await res.json()) as PsiResponse;
-  if (!res.ok || !data.lighthouseResult) {
-    const message = data.error?.message ?? `PageSpeed Insights answered ${res.status}`;
-    if (/FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST|NO_FCP/i.test(message)) {
-      throw new FetchRefused("Google's test browser couldn't load the page (it may block automated visitors or be very slow).");
+  let { status, data } = await callPsi(api, 75_000);
+  const message = () => data?.error?.message ?? (status ? `PageSpeed Insights answered ${status}` : "no answer");
+  // One more try when Google's browser tripped over itself and there's time left.
+  if ((!data?.lighthouseResult && (status === 0 || status >= 500 || PSI_TRANSIENT.test(message()))) && Date.now() - started < 45_000) {
+    ({ status, data } = await callPsi(api, 110_000 - (Date.now() - started)));
+  }
+  if (!data?.lighthouseResult) {
+    const m = message();
+    if (/FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST|NO_FCP|DNS_FAILURE/i.test(m)) {
+      throw new FetchRefused("Google's test browser couldn't load the page: it may block automated visitors, show nothing without a click, or be very slow.");
     }
-    if (res.status === 429) throw new FetchRefused("Too many speed tests right now. Try again in a minute.");
-    throw new FetchRefused(`The speed test failed: ${message.slice(0, 200)}`);
+    if (status === 429) throw new FetchRefused("Too many speed tests right now. Try again in a minute.");
+    if (status === 0 || !data) throw new FetchRefused("Google's speed test didn't answer in time. Slow pages sometimes take longer than it allows; try again in a minute.");
+    if (PSI_TRANSIENT.test(m)) throw new FetchRefused("Google's test browser hit an error on this page twice. Try again in a minute.");
+    throw new FetchRefused(`The speed test failed: ${m.slice(0, 200)}`);
   }
   const lh = data.lighthouseResult;
   const cat = (id: string) => Math.round((lh.categories[id]?.score ?? 0) * 100);
@@ -738,6 +799,7 @@ export async function speedSections(target: string, strategy: "mobile" | "deskto
     {
       id: "scores",
       title: `Lighthouse scores (${strategy})`,
+      intro: redirectedFrom ? `Tested ${url}, where ${redirectedFrom} redirects.` : undefined,
       metrics: [
         { label: "Performance", value: String(cat("performance")), status: scoreStatus(cat("performance")) },
         { label: "Accessibility", value: String(cat("accessibility")), status: scoreStatus(cat("accessibility")) },

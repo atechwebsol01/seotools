@@ -5,6 +5,7 @@ import { findAll, textContent } from "domutils";
 import type { Element } from "domhandler";
 import type { Finding, Section } from "@/lib/report";
 import { FetchRefused, safeFetch, normaliseTarget } from "../safe-fetch";
+import { blockFix, detectBlock, type Block } from "../blocked";
 import { kb, plural, type LoadedPage } from "../page";
 import { mapLimit } from "./onpage";
 import { AI_BOTS, SEARCH_BOTS } from "@/lib/bots";
@@ -235,10 +236,13 @@ export async function redirectSections(target: string): Promise<Section[]> {
 
 
 export interface RobotsData {
+  /** The robots.txt address we asked for: its rules apply to this host. */
   url: string;
   status: number;
   body: string;
   robots: ReturnType<typeof robotsParser> | null;
+  /** A firewall answered instead of the file. */
+  block: Block | null;
 }
 
 export async function fetchRobots(target: string): Promise<RobotsData> {
@@ -246,11 +250,32 @@ export async function fetchRobots(target: string): Promise<RobotsData> {
   const url = new URL("/robots.txt", base).toString();
   try {
     const res = await safeFetch(url, { maxBytes: 512 * 1024 });
-    const isText = res.status < 400 && !/html/i.test(res.headers["content-type"] ?? "");
-    return { url: res.finalUrl, status: res.status, body: isText ? res.body : "", robots: isText ? robotsParser(res.finalUrl, res.body) : null };
+    const block = detectBlock(res.status, res.headers, res.body);
+    const isText = !block && res.status < 400 && !/html/i.test(res.headers["content-type"] ?? "") && !/^\s*<(!doctype|html)/i.test(res.body);
+    // robots.txt that redirects (example.com to www.example.com) still rules the host we
+    // asked about, as Google treats it: parse it for the address we asked for.
+    return { url, status: res.status, body: isText ? res.body : "", robots: isText ? robotsParser(url, res.body) : null, block };
   } catch (error) {
-    if (error instanceof FetchRefused) throw error;
-    return { url, status: 0, body: "", robots: null };
+    if (error instanceof FetchRefused && /private|ports|username|http and https|doesn't exist/.test(error.message)) throw error;
+    return { url, status: 0, body: "", robots: null, block: null };
+  }
+}
+
+/**
+ * Whether robots.txt lets a crawler fetch an address: true, false, or undefined when
+ * there are no rules. www and non-www, http and https share one site, so the address
+ * is moved onto the host the file was read from before it's matched.
+ */
+export function robotsAllows(data: RobotsData, target: string, bot: string): boolean | undefined {
+  if (!data.robots) return undefined;
+  try {
+    const u = new URL(target);
+    const own = new URL(data.url);
+    u.protocol = own.protocol;
+    u.host = own.host;
+    return data.robots.isAllowed(u.toString(), bot);
+  } catch {
+    return undefined;
   }
 }
 
@@ -259,29 +284,13 @@ export async function robotsSections(target: string, testPath?: string): Promise
   const pageUrl = normaliseTarget(testPath ? new URL(testPath, normaliseTarget(target)).toString() : target).toString();
   const findings: Finding[] = [];
   if (!data.robots) {
-    findings.push(
-      data.status === 404 || data.status === 410
-        ? {
-            id: "missing",
-            status: "warn",
-            title: "No robots.txt",
-            detail: "Everything may be crawled, which is fine, but you can't point crawlers to your sitemap or keep them out of private areas.",
-            fix: "Create /robots.txt. Our Robots.txt generator writes one.",
-          }
-        : {
-            id: "unreadable",
-            status: "warn",
-            title: data.status ? `robots.txt answered ${data.status}` : "robots.txt could not be read",
-            detail: "A 5xx answer makes Google pause crawling the whole site until it can read the file.",
-          },
-    );
+    findings.push(robotsProblem(data));
   } else {
     findings.push({ id: "found", status: "pass", title: `robots.txt found (${kb(Buffer.byteLength(data.body))})` });
     if (Buffer.byteLength(data.body) > 500 * 1024) {
       findings.push({ id: "size", status: "warn", title: "robots.txt is over 500 KB", detail: "Google ignores rules after the first 500 KB." });
     }
-    const blockedAll = data.robots.isDisallowed(new URL("/", pageUrl).toString(), "Googlebot");
-    if (blockedAll) {
+    if (robotsAllows(data, new URL("/", pageUrl).toString(), "Googlebot") === false) {
       findings.push({
         id: "blocks-site",
         status: "fail",
@@ -297,10 +306,10 @@ export async function robotsSections(target: string, testPath?: string): Promise
             id: "sitemap",
             status: "warn",
             title: "No sitemap listed",
-            fix: "Add a line: Sitemap: https://yourdomain.com/sitemap.xml",
+            fix: `Add a line: Sitemap: ${new URL("/sitemap.xml", pageUrl).toString()}`,
           },
     );
-    const disallowedPage = SEARCH_BOTS.filter((b) => data.robots!.isDisallowed(pageUrl, b));
+    const disallowedPage = SEARCH_BOTS.filter((b) => robotsAllows(data, pageUrl, b) === false);
     findings.push(
       disallowedPage.length
         ? {
@@ -329,88 +338,60 @@ export async function robotsSections(target: string, testPath?: string): Promise
   return sections;
 }
 
-function allowedLabel(data: RobotsData, url: string, bot: string) {
-  if (!data.robots) return "Yes (no rules)";
-  const allowed = data.robots.isAllowed(url, bot);
-  return allowed === false ? "Blocked" : "Yes";
+/** What it means when robots.txt couldn't be read, by the answer we got (Google's rules). */
+export function robotsProblem(data: RobotsData): Finding {
+  const s = data.status;
+  if (data.block) {
+    return {
+      id: "blocked",
+      status: "warn",
+      title: `A ${data.block.by === "a firewall" ? "firewall" : data.block.by} check answered instead of robots.txt`,
+      detail: "Our checker got a security check page, so we can't read your rules. If Google gets the same, it treats the file as an error.",
+      fix: blockFix(data.block),
+    };
+  }
+  if (s === 404 || s === 410) {
+    return {
+      id: "missing",
+      status: "warn",
+      title: "No robots.txt",
+      detail: "Everything may be crawled, which is fine, but you can't point crawlers to your sitemap or keep them out of private areas.",
+      fix: "Create /robots.txt. Our Robots.txt generator writes one.",
+    };
+  }
+  if (s === 429 || s >= 500) {
+    return {
+      id: "unreadable",
+      status: "fail",
+      title: `robots.txt answered ${s}`,
+      detail: "Google treats a 5xx or 429 robots.txt as \"keep out\" and pauses crawling the whole site until it can read the file.",
+      fix: "Make /robots.txt answer 200 (or 404 if you don't want one).",
+    };
+  }
+  if (s >= 400) {
+    return {
+      id: "unreadable",
+      status: "warn",
+      title: `robots.txt answered ${s}`,
+      detail: "Google treats a 4xx robots.txt like a missing one: no rules at all. Usually a server or firewall rule causes it.",
+      fix: "Make /robots.txt answer 200 with your rules.",
+    };
+  }
+  if (s && s < 400) {
+    return {
+      id: "not-text",
+      status: "warn",
+      title: "robots.txt returns a web page, not rules",
+      detail: "The address answers with HTML (often the home page or a \"not found\" page), so crawlers find no rules.",
+      fix: "Serve a plain-text robots.txt, or let it answer 404.",
+    };
+  }
+  return { id: "unreadable", status: "warn", title: "robots.txt could not be read", detail: "The server didn't answer in time." };
 }
 
-export async function aiSections(target: string): Promise<Section[]> {
-  const base = normaliseTarget(target);
-  const [data, llms] = await Promise.all([
-    fetchRobots(target),
-    safeFetch(new URL("/llms.txt", base), { maxBytes: 256 * 1024 }).catch(() => null),
-  ]);
-  const pageUrl = base.toString();
-  const blocked = AI_BOTS.filter(([b]) => data.robots?.isAllowed(pageUrl, b) === false);
-  const search = AI_BOTS.filter(([, , kind]) => kind === "search").map(([b]) => b);
-  const blockedSearch = blocked.filter(([b]) => search.includes(b));
-  const findings: Finding[] = [];
-  findings.push(
-    blockedSearch.length
-      ? {
-          id: "ai-search",
-          status: "warn",
-          title: `AI search assistants are blocked: ${blockedSearch.map(([b]) => b).join(", ")}`,
-          detail: "These crawlers fetch pages to answer people's questions and link to the source. Blocking them means you won't be cited in ChatGPT, Perplexity and similar answers.",
-          fix: "Allow the search and user-fetch crawlers even if you block training crawlers.",
-        }
-      : {
-          id: "ai-search",
-          status: "pass",
-          title: "AI search assistants may read this site",
-          detail: "ChatGPT search, Perplexity and similar assistants can fetch and cite your pages.",
-        },
-  );
-  const training = blocked.filter(([b]) => !search.includes(b));
-  findings.push({
-    id: "ai-training",
-    status: "info",
-    title: training.length ? `Blocked for AI training: ${training.map(([b]) => b).join(", ")}` : "AI training crawlers are not blocked",
-    detail: "A choice, not an error: blocking training crawlers keeps your content out of future models but does not affect search.",
-  });
-  const llmsOk = llms && llms.status === 200 && !/html/i.test(llms.headers["content-type"] ?? "") && llms.body.trim().startsWith("#");
-  findings.push(
-    llmsOk
-      ? { id: "llms", status: "pass", title: "Has /llms.txt", detail: llms!.body.split("\n")[0].slice(0, 120) }
-      : {
-          id: "llms",
-          status: "info",
-          title: "No /llms.txt",
-          detail: "llms.txt is a proposed plain-Markdown summary of your site for AI assistants. Optional; a few AI tools read it. Our llms.txt generator writes one.",
-        },
-  );
-  let structured = 0;
-  try {
-    const res = await safeFetch(base, { maxBytes: 2 * 1024 * 1024 });
-    const doc = parseDocument(res.body);
-    structured = findAll((el) => el.name === "script" && /ld\+json/i.test(el.attribs.type ?? ""), doc.children).length;
-    const title = findAll((el) => el.name === "title", doc.children)[0];
-    findings.push(
-      structured
-        ? { id: "schema", status: "pass", title: `Home page has structured data (${plural(structured, "JSON-LD block")})`, detail: "Helps AI assistants state facts about you correctly." }
-        : {
-            id: "schema",
-            status: "warn",
-            title: "Home page has no structured data",
-            detail: `AI assistants and search engines read schema.org data to describe businesses accurately${title ? ` ("${textContent(title).trim().slice(0, 60)}")` : ""}.`,
-            fix: "Add Organization or LocalBusiness JSON-LD to the home page.",
-          },
-    );
-  } catch {
-    /* the robots check above already reports reachability */
-  }
-  return [
-    { id: "checks", title: "AI search readiness", findings },
-    {
-      id: "bots",
-      title: "AI crawlers",
-      table: {
-        columns: ["Crawler", "What it is", "Allowed"],
-        rows: AI_BOTS.map(([b, what]) => [b, what, allowedLabel(data, pageUrl, b)]),
-      },
-    },
-  ];
+export function allowedLabel(data: RobotsData, url: string, bot: string) {
+  if (!data.robots) return data.block ? "Unknown (firewall)" : "Yes (no rules)";
+  return robotsAllows(data, url, bot) === false ? "Blocked" : "Yes";
 }
 
 /* ---------------------------------------------------------------- sitemap */
@@ -445,7 +426,7 @@ export async function sitemapSections(target: string): Promise<Section[]> {
     if (!sitemapUrls.length) sitemapUrls = [new URL("/sitemap.xml", base).toString(), new URL("/sitemap_index.xml", base).toString()];
   }
   const findings: Finding[] = [];
-  const fetched: { url: string; status: number; count: number; kind: string; bytes: number }[] = [];
+  const fetched: { url: string; status: number; count: number; kind: string; bytes: number; walled?: string }[] = [];
   const entries: SitemapEntry[] = [];
   const queue = [...sitemapUrls];
   const seen = new Set<string>();
@@ -455,6 +436,12 @@ export async function sitemapSections(target: string): Promise<Section[]> {
     seen.add(url);
     try {
       const res = await safeFetch(url, { maxBytes: 10 * 1024 * 1024, timeoutMs: 15000 });
+      const block = detectBlock(res.status, res.headers, res.body);
+      if (block || res.status === 401 || res.status === 403 || res.status === 429) {
+        const by = block?.by ?? "the server";
+        fetched.push({ url, status: res.status, count: 0, kind: `refused by ${by === "a firewall" ? "a firewall" : by}`, bytes: 0, walled: by });
+        continue;
+      }
       if (res.status >= 400) {
         fetched.push({ url, status: res.status, count: 0, kind: "—", bytes: 0 });
         continue;
@@ -471,6 +458,18 @@ export async function sitemapSections(target: string): Promise<Section[]> {
     }
   }
   const working = fetched.filter((f) => f.status && f.status < 400 && f.count);
+  const walled = fetched.filter((f) => f.walled);
+  if (!working.length && walled.length) {
+    const by = walled[0].walled!;
+    findings.push({
+      id: "walled",
+      status: "warn",
+      title: `The sitemap is behind a ${by === "the server" ? "server rule" : by === "a firewall" ? "firewall" : `${by} check`} (answered ${walled[0].status})`,
+      detail: `We couldn't read ${walled.map((w) => w.url).join(", ")}. Google's own crawler may be let through, so check the sitemap report in Google Search Console. Bing and AI search crawlers may be refused the same way.`,
+      fix: "Let verified search engine crawlers read /sitemap.xml (and robots.txt) without a challenge.",
+    });
+    return [{ id: "checks", title: "Sitemap checks", findings }];
+  }
   if (!working.length) {
     findings.push({
       id: "none",
@@ -515,10 +514,12 @@ export async function sitemapSections(target: string): Promise<Section[]> {
   const sample = entries.filter((_, i) => i % step === 0).slice(0, 20);
   const spot = await mapLimit(sample, 6, async (e) => {
     try {
-      const r = await safeFetch(e.loc, { method: "HEAD", timeoutMs: 8000 });
-      return { loc: e.loc, status: r.status, hops: r.redirects.length };
+      let r = await safeFetch(e.loc, { method: "HEAD", timeoutMs: 8000 });
+      // Some servers answer HEAD with 403, 404 or 405 while GET works.
+      if ([403, 404, 405, 501].includes(r.status)) r = await safeFetch(e.loc, { timeoutMs: 8000, maxBytes: 64 * 1024 });
+      return { loc: e.loc, status: r.status, hops: r.redirects.length, first: r.redirects[0]?.status, final: r.finalUrl };
     } catch {
-      return { loc: e.loc, status: 0, hops: 0 };
+      return { loc: e.loc, status: 0, hops: 0, first: undefined as number | undefined, final: "" };
     }
   });
   const bad = spot.filter((s) => s.status >= 400 || s.status === 0 || s.hops > 0);
@@ -530,7 +531,7 @@ export async function sitemapSections(target: string): Promise<Section[]> {
           title: `${bad.length} of ${spot.length} sampled addresses redirect or fail`,
           detail: "A sitemap should list only final addresses that answer 200.",
           fix: "Remove redirected, broken and noindex pages from the sitemap.",
-          items: bad.map((b) => `${b.status || "no answer"}${b.hops ? " (redirect)" : ""}  ${b.loc}`),
+          items: bad.map((b) => (b.hops ? `${b.first} redirect  ${b.loc} → ${b.final}` : `${b.status || "no answer"}  ${b.loc}`)),
         }
       : { id: "spot", status: "pass", title: spot.length === 1 ? "The sampled address answers 200" : `All ${spot.length} sampled addresses answer 200` },
   );

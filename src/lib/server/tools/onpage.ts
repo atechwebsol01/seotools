@@ -11,6 +11,33 @@ const list = (items: string[], max = 25) => items.slice(0, max);
 
 export function metaSections({ response, page }: LoadedPage): Section[] {
   const findings: Finding[] = [];
+  if (response.status >= 400) {
+    findings.push({
+      id: "status",
+      status: "fail",
+      title: `This page answers ${response.status} ${response.statusText}`.trim(),
+      detail: "Search engines drop pages that answer with an error code, even when the page shows text.",
+      fix: "If the page should exist, make it answer 200. If it moved, redirect the old address to the new one with a 301.",
+    });
+  }
+  if (response.redirects.length) {
+    findings.push({
+      id: "redirected",
+      status: "info",
+      title: `Checked ${response.finalUrl}`,
+      detail: `The address you entered redirects there (${plural(response.redirects.length, "hop")}).`,
+      items: response.redirects.map((r) => `${r.status}  ${r.url} → ${r.location}`),
+    });
+  }
+  if (response.truncated) {
+    findings.push({
+      id: "truncated",
+      status: "warn",
+      title: `Very large or slow page: we read the first ${kb(response.bytes)}`,
+      detail: "Search engines also stop reading very large pages (Google reads the first 15 MB of HTML), and phones on slow connections wait for all of it.",
+      fix: "Trim the HTML: move big inline data and scripts into files, and paginate very long lists.",
+    });
+  }
   const title = page.titles[0] ?? "";
   if (!page.titles.length || !title) {
     findings.push({

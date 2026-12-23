@@ -3,8 +3,9 @@ import type { Finding, Section } from "@/lib/report";
 import { USER_AGENT_PUBLIC } from "@/lib/bot-info";
 import { FetchRefused, normaliseTarget, safeFetch } from "../safe-fetch";
 import { parsePage } from "../html";
-import { plural } from "../page";
-import { fetchRobots, parseSitemap, type RobotsData } from "./site";
+import { Blocked, plural } from "../page";
+import { fetchRobots, parseSitemap, robotsAllows, type RobotsData } from "./site";
+import { blockFix, blockMessage, detectBlock } from "../blocked";
 import { mapLimit } from "./onpage";
 
 /* -------------------------------------------------------------- crawling */
@@ -40,6 +41,8 @@ interface Crawled {
   words?: number;
   canonical?: string;
   noindex?: boolean;
+  /** A firewall answered instead of the page. */
+  blockedBy?: string;
 }
 
 async function sitemapLocs(base: URL, robots: RobotsData, max = 500): Promise<string[]> {
@@ -77,8 +80,8 @@ export async function crawlSections(target: string, limit = 50): Promise<Section
   const start = normaliseTarget(target);
   const deadline = Date.now() + 75_000;
   const robots = await fetchRobots(start.toString());
-  const mayFetch = (u: string) => !robots.robots || robots.robots.isAllowed(u, OUR_BOT) !== false;
-  const googleMay = (u: string) => !robots.robots || robots.robots.isAllowed(u, "Googlebot") !== false;
+  const mayFetch = (u: string) => robotsAllows(robots, u, OUR_BOT) !== false;
+  const googleMay = (u: string) => robotsAllows(robots, u, "Googlebot") !== false;
   if (!mayFetch(start.toString())) {
     throw new FetchRefused(`${start.hostname}'s robots.txt asks crawlers (including ours, ${OUR_BOT}) to stay out, so we don't crawl it.`);
   }
@@ -109,10 +112,13 @@ export async function crawlSections(target: string, limit = 50): Promise<Section
         if (depth === 0 && fetched === 1) siteHost = new URL(res.finalUrl).hostname.replace(/^www\./, "");
         if (pages.has(finalKey) || !same(new URL(res.finalUrl))) return;
       }
-      const page: Crawled = { url: res.finalUrl, key: finalKey, depth, status: res.status, finalUrl: res.finalUrl, ms: res.ttfbMs, html };
+      const block = detectBlock(res.status, res.headers, res.body);
+      const page: Crawled = { url: res.finalUrl, key: finalKey, depth, status: res.status, finalUrl: res.finalUrl, ms: res.waitMs, html: html && !block };
+      if (block) page.blockedBy = block.by;
       pages.set(finalKey, page);
       queued.add(finalKey);
-      if (!html) return;
+      if (block && fetched <= 1) throw new Blocked(blockMessage(new URL(res.finalUrl).host, block, res.status), blockFix(block));
+      if (!page.html) return;
       const parsed = parsePage(res.body, res.finalUrl);
       page.title = parsed.titles[0] ?? "";
       page.description = parsed.descriptions[0] ?? "";
@@ -140,6 +146,7 @@ export async function crawlSections(target: string, limit = 50): Promise<Section
         queue.push({ url: u.toString(), depth: depth + 1 });
       }
     } catch (error) {
+      if (error instanceof Blocked) throw error;
       pages.set(key, { url, key, depth, status: 0, finalUrl: url, ms: Date.now() - t0, html: false, error: (error as Error).message });
     }
   };
@@ -167,7 +174,17 @@ export async function crawlSections(target: string, limit = 50): Promise<Section
       ? { id: "coverage", status: "pass", title: `Crawled all ${plural(all.length, "address", "addresses")} we could reach from ${short(start.toString())}` }
       : { id: "coverage", status: "info", title: `Crawled ${plural(all.length, "address", "addresses")}; ${plural(leftOver, "more was", "more were")} found`, detail: `We stop at ${limit} pages so a check stays quick. The pages here are the ones closest to the start page.` },
   );
-  const broken = all.filter((p) => p.status >= 400 || p.status === 0);
+  const walled = all.filter((p) => p.blockedBy);
+  if (walled.length) {
+    findings.push({
+      id: "firewall",
+      status: "warn",
+      title: `${plural(walled.length, "page")} answered with a ${walled[0].blockedBy === "a firewall" ? "firewall" : walled[0].blockedBy} check`,
+      detail: "Part way through the crawl the site's firewall started challenging our checker. Search engines that crawl quickly can be slowed the same way.",
+      items: walled.map((p) => `${p.status}  ${p.url}`),
+    });
+  }
+  const broken = all.filter((p) => !p.blockedBy && (p.status >= 400 || p.status === 0));
   if (broken.length) {
     findings.push({
       id: "broken",
@@ -242,7 +259,7 @@ export async function crawlSections(target: string, limit = 50): Promise<Section
   const canonicalElsewhere = ok.filter((p) => p.canonical && pageKey(p.canonical) !== p.key);
   if (canonicalElsewhere.length) findings.push({ id: "canonical", status: "info", title: `${plural(canonicalElsewhere.length, "page")} name another page as canonical`, detail: "Right for copies and variants; otherwise these pages won't rank on their own.", items: canonicalElsewhere.map((p) => `${short(p.url)} → ${p.canonical}`) });
   const slow = ok.filter((p) => p.ms > 1000);
-  if (slow.length) findings.push({ id: "slow", status: "warn", title: `${plural(slow.length, "page")} slow to answer (over 1 second)`, detail: "Time to first byte, measured from our server.", fix: "Add page caching, or look for slow database queries on these pages.", items: slow.map((p) => `${p.ms} ms  ${short(p.url)}`) });
+  if (slow.length) findings.push({ id: "slow", status: "warn", title: `${plural(slow.length, "page")} slow to answer (over 1 second)`, detail: "Time the server took to start answering, measured from our server once connected.", fix: "Add page caching, or look for slow database queries on these pages.", items: slow.map((p) => `${p.ms} ms  ${short(p.url)}`) });
   const deep = indexable.filter((p) => p.depth > 3);
   if (deep.length) findings.push({ id: "deep", status: "info", title: `${plural(deep.length, "page")} more than 3 clicks from the start page`, detail: "Pages buried deep get crawled less often.", fix: "Link to important pages from the menu or from pages near the top.", items: deep.map((p) => `${p.depth} clicks  ${short(p.url)}`) });
   if (blocked.size) {
@@ -285,7 +302,7 @@ export async function crawlSections(target: string, limit = 50): Promise<Section
         { label: "Pages that work", value: String(ok.length) },
         { label: "Redirects", value: String(all.filter((p) => p.redirectTo).length) },
         { label: "Broken", value: String(broken.length), status: broken.length ? "fail" : "pass" },
-        { label: "Average response", value: `${avg} ms`, status: avg < 600 ? "pass" : "warn" },
+        { label: "Average server time", value: `${avg} ms`, status: avg < 600 ? "pass" : "warn" },
         { label: "In the sitemap", value: String(sitemapKeys.size) },
       ],
     },

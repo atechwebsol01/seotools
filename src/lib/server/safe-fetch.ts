@@ -155,8 +155,12 @@ export interface FetchResult {
   /** Bytes after decompression. */
   bytes: number;
   truncated: boolean;
-  /** Time to the first byte of the final response, in milliseconds. */
+  /** Time to the first byte of the final response, in milliseconds (connecting included). */
   ttfbMs: number;
+  /** Of that, the time spent connecting (DNS, TCP and TLS): it grows with distance, not with a slow server. */
+  connectMs: number;
+  /** Of that, the time the server took to answer once connected. */
+  waitMs: number;
   /** Total time including redirects, in milliseconds. */
   totalMs: number;
   redirects: Hop[];
@@ -220,6 +224,8 @@ export async function safeFetch(target: string | URL, options: FetchOptions = {}
       bytes: response.bytes,
       truncated: response.truncated,
       ttfbMs: response.ttfbAt - hopStart,
+      connectMs: Math.max(0, response.connectedAt - hopStart),
+      waitMs: response.ttfbAt - Math.max(hopStart, response.connectedAt),
       totalMs: Date.now() - start,
       redirects,
       httpVersion: response.httpVersion,
@@ -236,6 +242,8 @@ interface RawResponse {
   bytes: number;
   truncated: boolean;
   ttfbAt: number;
+  /** When the connection (and TLS) was ready; the request start for a reused connection. */
+  connectedAt: number;
   httpVersion: string;
 }
 
@@ -243,8 +251,16 @@ function request(url: URL, method: "GET" | "HEAD", options: FetchOptions, timeou
   const maxBytes = options.maxBytes ?? DEFAULTS.maxBytes;
   const readBody = options.readBody ?? method === "GET";
   const client = url.protocol === "https:" ? https : http;
-  return new Promise((resolve, reject) => {
-    const req = client.request(
+  const startedAt = Date.now();
+  let connectedAt = startedAt;
+  // The socket timeout below only fires when nothing arrives for a while; a server
+  // that trickles a huge page would otherwise keep us reading for minutes.
+  let onDeadline: () => void = () =>
+    req.destroy(new FetchRefused(`No answer from ${url.host} within ${Math.round(timeoutMs / 1000)} seconds.`));
+  const hardStop = setTimeout(() => onDeadline(), timeoutMs);
+  let req: http.ClientRequest;
+  return new Promise<RawResponse>((resolve, reject) => {
+    req = client.request(
       url,
       {
         method,
@@ -279,6 +295,7 @@ function request(url: URL, method: "GET" | "HEAD", options: FetchOptions, timeou
             bytes,
             truncated,
             ttfbAt,
+            connectedAt,
             httpVersion: res.httpVersion,
           });
         if (!readBody || method === "HEAD" || (status >= 300 && status < 400)) {
@@ -312,6 +329,13 @@ function request(url: URL, method: "GET" | "HEAD", options: FetchOptions, timeou
           chunks.push(chunk);
         });
         let finished = false;
+        // Out of time: keep what arrived, marked as cut short.
+        onDeadline = () => {
+          if (finished) return;
+          truncated = true;
+          req.destroy();
+          finish();
+        };
         const finish = () => {
           if (finished) return;
           finished = true;
@@ -321,17 +345,25 @@ function request(url: URL, method: "GET" | "HEAD", options: FetchOptions, timeou
         stream.on("end", finish);
         stream.on("error", (error) => {
           if (truncated) return;
-          if (chunks.length) finish();
-          else reject(error);
+          if (chunks.length) {
+            truncated = true;
+            finish();
+          } else reject(error);
         });
       },
     );
+    req.on("socket", (socket) => {
+      const ready = () => {
+        connectedAt = Date.now();
+      };
+      socket.once(url.protocol === "https:" ? "secureConnect" : "connect", ready);
+    });
     req.setTimeout(timeoutMs, () => {
       req.destroy(new FetchRefused(`No answer from ${url.host} within ${Math.round(timeoutMs / 1000)} seconds.`));
     });
     req.on("error", (error) => reject(friendlyError(error, url)));
     req.end();
-  });
+  }).finally(() => clearTimeout(hardStop));
 }
 
 function decode(buffer: Buffer, contentType: string | undefined): string {

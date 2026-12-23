@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Report } from "@/lib/report";
 import { ReportView } from "./report/report-view";
+import { WHATSAPP_URL } from "@/lib/links";
 
 export async function runTool(slug: string, url: string, extra: Record<string, unknown> = {}, signal?: AbortSignal): Promise<Report> {
   const res = await fetch(`/api/tools/${slug}`, {
@@ -13,13 +14,17 @@ export async function runTool(slug: string, url: string, extra: Record<string, u
     body: JSON.stringify({ url, ...extra }),
     signal,
   });
-  let data: Report | { error: string };
+  let data: Report | { error: string; fix?: string };
   try {
     data = await res.json();
   } catch {
     throw new Error(res.status === 504 ? "The check took too long. Try again, or a smaller page." : "Our server didn't answer properly. Please try again.");
   }
-  if (!res.ok || "error" in data) throw new Error("error" in data ? data.error : `Error ${res.status}`);
+  if (!res.ok || "error" in data) {
+    const error = new Error("error" in data ? data.error : `Error ${res.status}`) as Error & { fix?: string };
+    if ("error" in data && data.fix) error.fix = data.fix;
+    throw error;
+  }
   return data;
 }
 
@@ -53,7 +58,7 @@ export function UrlTool({ slug, name, placeholder = "example.com", waiting, stra
   const [value, setValue] = useState(initial);
   const [strategy, setStrategy] = useState<"mobile" | "desktop">(params.get("strategy") === "desktop" ? "desktop" : "mobile");
   const [report, setReport] = useState<Report | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; fix?: string } | null>(null);
   const [running, setRunning] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const elapsed = useElapsed(running);
@@ -66,13 +71,13 @@ export function UrlTool({ slug, name, placeholder = "example.com", waiting, stra
       const ctl = new AbortController();
       controller.current = ctl;
       setRunning(true);
-      setError("");
+      setError(null);
       setReport(null);
       try {
         const r = await runTool(slug, url.trim(), strategies ? { strategy: strat } : {}, ctl.signal);
         setReport(r);
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setError((e as Error).message);
+        if ((e as Error).name !== "AbortError") setError({ message: (e as Error).message, fix: (e as Error & { fix?: string }).fix });
       } finally {
         if (controller.current === ctl) setRunning(false);
       }
@@ -143,14 +148,33 @@ export function UrlTool({ slug, name, placeholder = "example.com", waiting, stra
             </span>
           </div>
         )}
-        {error && (
-          <div className="error-box" style={{ marginTop: "1rem" }}>
-            <TriangleAlert size={18} aria-hidden="true" />
-            <div>{error}</div>
-          </div>
-        )}
+        {error && <ErrorBox message={error.message} fix={error.fix} />}
       </div>
       {report && <ReportView report={report} title={name} />}
+    </div>
+  );
+}
+
+/** A check that couldn't run. When a firewall is to blame, say what to change and offer help. */
+export function ErrorBox({ message, fix }: { message: string; fix?: string }) {
+  return (
+    <div className="error-box" style={{ marginTop: "1rem" }} role="alert">
+      <TriangleAlert size={18} aria-hidden="true" />
+      <div>
+        <div>{message}</div>
+        {fix && (
+          <>
+            <p style={{ margin: "0.5rem 0 0" }}>
+              <b>Fix:</b> {fix}
+            </p>
+            <p style={{ margin: "0.5rem 0 0" }}>
+              <a href={WHATSAPP_URL} target="_blank" rel="noopener">
+                Ask ATECH to sort it out
+              </a>
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,16 +1,16 @@
 "use client";
 
-import { ArrowRight, TriangleAlert } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AREAS, checksParam, parseChecks, type Area } from "@/lib/areas";
 import { allFindings, scoreFindings, type Finding, type Report, type Section } from "@/lib/report";
 import { AreaPicker } from "./area-picker";
-import { runTool } from "./url-tool";
+import { ErrorBox, runTool } from "./url-tool";
 import { FindingList, ScoreRing, SectionView, StatusIcon, scoreColour } from "./report/parts";
 import { ReportActions } from "./report/report-view";
 
-type CallState = { status: "running" } | { status: "done"; report: Report } | { status: "error"; error: string };
+type CallState = { status: "running" } | { status: "done"; report: Report } | { status: "error"; error: string; fix?: string };
 
 function areaScore(area: Area, results: Record<string, CallState>): number | undefined {
   if (area.id === "speed") {
@@ -53,7 +53,7 @@ export function Audit() {
           if (gen === generation.current) setResults((r) => ({ ...r, [c.slug]: { status: "done", report } }));
         })
         .catch((e: Error) => {
-          if (gen === generation.current) setResults((r) => ({ ...r, [c.slug]: { status: "error", error: e.message } }));
+          if (gen === generation.current) setResults((r) => ({ ...r, [c.slug]: { status: "error", error: e.message, fix: (e as Error & { fix?: string }).fix } }));
         });
     }
   }, []);
@@ -76,7 +76,8 @@ export function Audit() {
     start(url, checks);
   };
 
-  const pageError = results["audit-page"]?.status === "error" ? (results["audit-page"] as { error: string }).error : "";
+  const pageFailed = results["audit-page"]?.status === "error" ? (results["audit-page"] as { error: string; fix?: string }) : null;
+  const pageError = pageFailed?.error ?? "";
   const running = Object.values(results).filter((r) => r.status === "running").length;
   const total = Object.keys(results).length;
 
@@ -142,12 +143,7 @@ export function Audit() {
       </form>
       <AreaPicker value={checks} onChange={setChecks} disabled={running > 0} />
 
-      {pageError && (
-        <div className="error-box" style={{ marginTop: "1rem" }}>
-          <TriangleAlert size={18} aria-hidden="true" />
-          <div>{pageError}</div>
-        </div>
-      )}
+      {pageFailed && <ErrorBox message={pageFailed.error} fix={pageFailed.fix} />}
 
       {target && !pageError && (
         <>

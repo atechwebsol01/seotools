@@ -32,6 +32,11 @@ export default function BotPage() {
         same site: at most 50 pages, four at a time, and never an address your robots.txt closes to ATECH-SEOTools.
       </p>
       <p>
+        The AI search check also asks for your home page once under the names of three AI crawlers (OAI-SearchBot,
+        PerplexityBot and GPTBot), to see whether a firewall treats them differently from a browser. Those requests come
+        from the same server as the rest.
+      </p>
+      <p>
         Each check is limited in size and time, and every visitor is limited to a small number of checks a minute.
       </p>
       <h2>How to block it</h2>

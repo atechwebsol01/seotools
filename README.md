@@ -32,7 +32,7 @@ without opening PageSpeed Insights.
 | Redirect checker | Redirect chains, 301 vs 302, whether http / https / www / non-www agree |
 | Robots.txt tester | Which search and AI crawlers may visit an address |
 | XML sitemap validator | Sitemap indexes, URL counts, lastmod, a spot-check of 20 addresses |
-| AI search readiness | AI search vs AI training crawlers, llms.txt, structured data |
+| AI search readiness | robots.txt rules for 17 AI search and training crawlers, whether a firewall turns them away, text that needs JavaScript, noindex / nosnippet, who-runs-the-site schema, FAQ answers, llms.txt |
 | HTTP headers & security | Status, time to first byte, HTTP/2 and HTTP/3, compression, caching, a security-header grade, CSP and cookie checks |
 | Mixed content & page files | Every file a page loads: insecure http:// files, render-blocking scripts, other sites |
 | Website technology checker | CMS, framework, server, hosting, analytics, payments; whether content needs JavaScript |
@@ -69,7 +69,7 @@ through [`src/lib/server/safe-fetch.ts`](src/lib/server/safe-fetch.ts):
   addresses (IPv4 and IPv6, including IPv4-mapped forms), so a hostname can't be switched to an internal address
   between a check and the connection;
 - redirects are followed one hop at a time and every hop is checked again;
-- 10-second timeouts, a 5 MB cap per response, at most 150 links and 20 sitemap addresses per check;
+- 10-second timeouts (a hard limit, even for pages that trickle in), a 5 MB cap per response, at most 150 links and 20 sitemap addresses per check;
 - the site crawl stays on one host, fetches four pages at a time, stops at 50 pages or 75 seconds and obeys
   robots.txt;
 - a per-visitor limit of 60 checks a minute (10 for speed tests, crawls and bulk checks).

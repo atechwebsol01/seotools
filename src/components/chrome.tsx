@@ -3,10 +3,9 @@ import { CATEGORIES, TOOLS } from "@/lib/tools";
 import { PaletteButton } from "./palette";
 import { ThemeToggle } from "./theme";
 
-export const REPO_URL = "https://github.com/atechwebsol01/seotools";
-export const ATECH_URL = "https://atechwebsolutions.com";
-export const WHATSAPP_URL =
-  "https://wa.me/2349067160056?text=" + encodeURIComponent("Hello ATECH, I ran your SEO tools and I'd like help fixing my website.");
+import { ATECH_URL, REPO_URL, WHATSAPP_URL } from "@/lib/links";
+
+export { ATECH_URL, REPO_URL, WHATSAPP_URL };
 
 function BrandMark() {
   return (
