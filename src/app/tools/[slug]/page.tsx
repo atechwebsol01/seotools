@@ -11,7 +11,7 @@ import { RobotsTxtGenerator } from "@/components/tools/robots-generator";
 import { SchemaGenerator } from "@/components/tools/schema-generator";
 import { SerpPreviewTool } from "@/components/tools/serp-preview";
 import { WordCounter } from "@/components/tools/word-counter";
-import { UrlTool } from "@/components/url-tool";
+import { UrlTool, UrlToolFallback } from "@/components/url-tool";
 import { pageMeta, PUBLISHER } from "@/lib/seo";
 import { AUDIT, CATEGORIES, SITE_URL, TOOLS, toolBySlug } from "@/lib/tools";
 
@@ -103,7 +103,15 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
       {tool.input === "urls" ? (
         <BulkStatus />
       ) : tool.server ? (
-        <Suspense>
+        <Suspense
+          fallback={
+            <UrlToolFallback
+              slug={tool.slug}
+              placeholder={tool.placeholder ?? (tool.input === "domain" ? "example.com" : "example.com or a full page address")}
+              strategies={tool.slug === "page-speed"}
+            />
+          }
+        >
           <UrlTool
             slug={tool.slug}
             name={tool.name}

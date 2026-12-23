@@ -1286,7 +1286,7 @@ pre.code {
     grid-template-columns: 1fr;
   }
 }
-.site-footer h4 {
+.site-footer .foot-h {
   color: var(--ink);
   margin: 0 0 0.6rem;
   font-size: 0.95rem;

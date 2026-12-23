@@ -64,7 +64,7 @@ export default function Home() {
         <div className="wrap hero-grid" style={{ position: "relative" }}>
           <div>
             <div className="eyebrow">
-              <Sparkles size={14} aria-hidden="true" /> Full audit + {TOOLS.length} free tools · no sign-up · no ads
+              <Sparkles size={14} aria-hidden="true" /> Full audit + {TOOLS.length} free tools · no sign‑up · no ads
             </div>
             <h1>
               See what&apos;s holding your website <span className="grad-text">back on Google</span>

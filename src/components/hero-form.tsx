@@ -35,7 +35,7 @@ export function HeroForm() {
           inputMode="url"
           autoComplete="url"
           spellCheck={false}
-          placeholder="Enter your website, e.g. yourbusiness.com"
+          placeholder="yourbusiness.com"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           required

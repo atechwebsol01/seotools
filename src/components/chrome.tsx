@@ -54,7 +54,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="wrap cols">
         <div>
-          <h4>ATECH SEO Tools</h4>
+          <h2 className="foot-h">ATECH SEO Tools</h2>
           <p style={{ margin: "0 0 0.75rem", maxWidth: "46ch" }}>
             Free, honest SEO tools: no sign-up, no ads, no spam tricks. Built and run by{" "}
             <a href={ATECH_URL}>ATECH Web Solutions</a>, who also build fast, search-friendly websites.
@@ -64,7 +64,7 @@ export function SiteFooter() {
           </p>
         </div>
         <div>
-          <h4>Popular tools</h4>
+          <h2 className="foot-h">Popular tools</h2>
           <ul>
             {popular.map((slug) => {
               const t = TOOLS.find((x) => x.slug === slug)!;
@@ -77,7 +77,7 @@ export function SiteFooter() {
           </ul>
         </div>
         <div>
-          <h4>Categories</h4>
+          <h2 className="foot-h">Categories</h2>
           <ul>
             {CATEGORIES.filter((c) => c.id !== "audit").map((c) => (
               <li key={c.id}>

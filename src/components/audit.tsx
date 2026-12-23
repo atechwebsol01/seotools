@@ -259,3 +259,24 @@ export function Audit() {
     </div>
   );
 }
+
+/** The audit form as the server renders it (before the address in the URL is read). */
+export function AuditFallback() {
+  const [checks, setChecks] = useState<string[]>(AREAS.map((a) => a.id));
+  return (
+    <div>
+      <form className="url-form" role="search" action="/audit">
+        <label htmlFor="audit-url" className="sr-only">
+          Website address
+        </label>
+        <input id="audit-url" name="url" className="field" type="text" inputMode="url" autoComplete="url" spellCheck={false} placeholder="yourwebsite.com" required />
+        <button className="btn btn-primary run-btn" type="submit">
+          <span className="run-label">
+            Audit <ArrowRight size={16} aria-hidden="true" />
+          </span>
+        </button>
+      </form>
+      <AreaPicker value={checks} onChange={setChecks} />
+    </div>
+  );
+}

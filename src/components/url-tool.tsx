@@ -203,3 +203,35 @@ export function ReportSkeleton({ rows = 4 }: { rows?: number }) {
     </div>
   );
 }
+
+/** The form as the server renders it, so the page doesn't jump when the live one takes over. */
+export function UrlToolFallback({ slug, placeholder = "example.com", strategies = false }: { slug: string; placeholder?: string; strategies?: boolean }) {
+  return (
+    <div>
+      <form className="url-form" role="search" action={`/tools/${slug}`}>
+        <label htmlFor={`${slug}-url`} className="sr-only">
+          Website address
+        </label>
+        <input id={`${slug}-url`} name="url" className="field" type="text" inputMode="url" autoComplete="url" spellCheck={false} placeholder={placeholder} required />
+        <button className="btn btn-primary" type="submit">
+          Check <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </form>
+      {strategies && (
+        <div className="row" style={{ marginTop: "0.75rem" }}>
+          <span className="hint" style={{ margin: 0 }}>
+            Test as:
+          </span>
+          <div className="seg" role="group" aria-label="Device">
+            <button type="button" aria-pressed="true">
+              Phone
+            </button>
+            <button type="button" aria-pressed="false">
+              Desktop
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

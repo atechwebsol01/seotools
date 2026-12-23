@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Audit } from "@/components/audit";
+import { Audit, AuditFallback } from "@/components/audit";
 import { HireCta } from "@/components/chrome";
 import { ToolIcon } from "@/components/icons";
 import { pageMeta, PUBLISHER } from "@/lib/seo";
@@ -33,7 +33,7 @@ export default function AuditPage() {
           <p>Speed, on-page SEO, 25 crawled pages, links, security, AI readiness and your domain in one report. Run it all, or pick only the parts you need. Takes about a minute.</p>
         </div>
       </div>
-      <Suspense>
+      <Suspense fallback={<AuditFallback />}>
         <Audit />
       </Suspense>
       <section className="section" style={{ paddingBottom: 0 }} aria-labelledby="audit-faq">
