@@ -5,7 +5,7 @@ import { blockFix, blockMessage, detectBlock } from "../blocked";
 import { parsePage } from "../html";
 import { plural } from "../page";
 import { normaliseTarget, safeFetch, type FetchResult } from "../safe-fetch";
-import { allowedLabel, fetchRobots, robotsAllows } from "./site";
+import { allowedLabel, fetchRobots, robotsAllows, robotsProblem } from "./site";
 
 /**
  * Firewalls often treat AI crawlers differently from browsers (Cloudflare's "block AI
@@ -42,14 +42,17 @@ export async function aiSections(target: string): Promise<Section[]> {
   const base = normaliseTarget(target);
   const home = new URL("/", base).toString();
   const pageUrl = base.toString();
-  const [robots, page, llms, ...probes] = await Promise.all([
+  const [robots, page, llms] = await Promise.all([
     fetchRobots(pageUrl),
     safeFetch(base, { maxBytes: 3 * 1024 * 1024 }),
     safeFetch(new URL("/llms.txt", base), { maxBytes: 256 * 1024, timeoutMs: 8000 }).catch(() => null),
-    ...PROBES.map(([, ua]) =>
-      safeFetch(home, { maxBytes: 64 * 1024, timeoutMs: 8000, headers: { "user-agent": ua } }).catch(() => null as FetchResult | null),
-    ),
   ]);
+  // After the plain requests, one at a time: some firewalls block the whole address for
+  // a moment after seeing an AI crawler's name, which would spoil the other answers.
+  const probes: (FetchResult | null)[] = [];
+  for (const [, ua] of PROBES) {
+    probes.push(await safeFetch(home, { maxBytes: 64 * 1024, timeoutMs: 8000, headers: { "user-agent": ua } }).catch(() => null));
+  }
   const findings: Finding[] = [];
   const host = new URL(page.finalUrl).host;
 
@@ -65,6 +68,20 @@ export async function aiSections(target: string): Promise<Section[]> {
     });
   }
 
+  const ok = page.status < 400 && !block;
+  if (!ok && !block) {
+    findings.push({
+      id: "refused",
+      status: "warn",
+      title: `${host} refused our checker (${page.status} ${page.statusText})`.trim(),
+      detail: "We couldn't read the page, so the page checks are skipped. Sites that turn away unknown visitors from data centres often turn away AI crawlers as well.",
+      fix: "If you didn't mean to block automated visitors, check your firewall or CDN rules.",
+    });
+  }
+  // robots.txt we couldn't read says nothing about who is allowed.
+  const robotsKnown = Boolean(robots.robots) || robots.status === 404 || robots.status === 410;
+  if (!robotsKnown) findings.push(robotsProblem(robots));
+
   // 2. robots.txt rules, search assistants apart from training.
   const searchBots = AI_BOTS.filter(([, , kind]) => kind === "search");
   const blockedSearch = searchBots.filter(([b]) => robotsAllows(robots, pageUrl, b) === false);
@@ -79,7 +96,7 @@ export async function aiSections(target: string): Promise<Section[]> {
       fix: "Remove the Disallow rule for these crawlers (or for *) on pages you want found.",
     });
   }
-  findings.push(
+  if (robotsKnown) findings.push(
     blockedSearch.length
       ? {
           id: "ai-search",
@@ -95,7 +112,7 @@ export async function aiSections(target: string): Promise<Section[]> {
           detail: "ChatGPT, Perplexity, Claude and DuckDuckGo's assistant may fetch and cite your pages.",
         },
   );
-  findings.push({
+  if (robotsKnown) findings.push({
     id: "ai-training",
     status: "info",
     title: blockedTraining.length ? `Blocked for AI training: ${blockedTraining.map(([b]) => b).join(", ")}` : "AI training crawlers are not blocked",
@@ -103,7 +120,6 @@ export async function aiSections(target: string): Promise<Section[]> {
   });
 
   // 3. Does the firewall answer AI crawlers differently from us?
-  const ok = page.status < 400 && !block;
   const refused = PROBES.map(([name], i) => ({ name, res: probes[i] }))
     .filter(({ name, res }) => {
       if (!ok || robotsAllows(robots, home, name) === false) return false;
@@ -215,12 +231,14 @@ export async function aiSections(target: string): Promise<Section[]> {
   findings.push(
     sitemaps.length
       ? { id: "sitemap", status: "pass", title: "robots.txt lists a sitemap", detail: "Bing (behind ChatGPT search and Copilot) and other crawlers find new pages from it." }
-      : { id: "sitemap", status: "info", title: "robots.txt doesn't list a sitemap", fix: `Add: Sitemap: ${new URL("/sitemap.xml", base).toString()}` },
+      : robotsKnown
+        ? { id: "sitemap", status: "info", title: "robots.txt doesn't list a sitemap", fix: `Add: Sitemap: ${new URL("/sitemap.xml", base).toString()}` }
+        : { id: "sitemap", status: "info", title: "Couldn't see whether robots.txt lists a sitemap" },
   );
 
   const metrics: Metric[] = [
-    { label: "AI search crawlers allowed", value: `${searchBots.length - blockedSearch.length} of ${searchBots.length}`, status: blockedSearch.length ? "warn" : "pass" },
-    { label: "Training crawlers blocked", value: String(blockedTraining.length) },
+    { label: "AI search crawlers allowed", value: robotsKnown ? `${searchBots.length - blockedSearch.length} of ${searchBots.length}` : "—", status: robotsKnown ? (blockedSearch.length ? "warn" : "pass") : undefined },
+    { label: "Training crawlers blocked", value: robotsKnown ? String(blockedTraining.length) : "—" },
     { label: "Words without JavaScript", value: ok ? words.toLocaleString("en") : "—", status: ok ? (words < 80 ? "fail" : "pass") : undefined },
     { label: "llms.txt", value: llmsText ? "Yes" : "No" },
   ];

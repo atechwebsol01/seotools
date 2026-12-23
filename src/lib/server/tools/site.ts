@@ -390,7 +390,10 @@ export function robotsProblem(data: RobotsData): Finding {
 }
 
 export function allowedLabel(data: RobotsData, url: string, bot: string) {
-  if (!data.robots) return data.block ? "Unknown (firewall)" : "Yes (no rules)";
+  if (!data.robots) {
+    if (data.block) return "Unknown (firewall)";
+    return data.status === 404 || data.status === 410 ? "Yes (no rules)" : `Unknown (robots.txt ${data.status || "no answer"})`;
+  }
   return robotsAllows(data, url, bot) === false ? "Blocked" : "Yes";
 }
 
