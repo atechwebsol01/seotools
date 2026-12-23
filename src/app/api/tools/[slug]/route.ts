@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { allFindings, scoreFindings, type Report } from "@/lib/report";
-import { RUNNERS } from "@/lib/server/run";
+import { HEAVY, RUNNERS } from "@/lib/server/run";
 import { allow, clientKey } from "@/lib/server/rate-limit";
 import { FetchRefused, normaliseTarget } from "@/lib/server/safe-fetch";
 
@@ -13,8 +13,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/tools/[slug
   if (!runner) return NextResponse.json({ error: "Unknown tool." }, { status: 404 });
 
   const key = clientKey(request.headers);
-  const slow = slug === "page-speed";
-  const gate = allow(`${slow ? "speed" : "tools"}:${key}`, slow ? 10 : 60, 60_000);
+  const heavy = HEAVY.has(slug);
+  const gate = allow(`${heavy ? "heavy" : "tools"}:${key}`, heavy ? 10 : 60, 60_000);
   if (!gate.ok) {
     return NextResponse.json(
       { error: `You've run a lot of checks in the last minute. Try again in ${gate.retryAfter} seconds.` },
@@ -22,7 +22,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/tools/[slug
     );
   }
 
-  let body: { url?: unknown; strategy?: unknown };
+  let body: { url?: unknown; strategy?: unknown; urls?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -30,14 +30,24 @@ export async function POST(request: Request, ctx: RouteContext<"/api/tools/[slug
   }
   const url = typeof body.url === "string" ? body.url.slice(0, 2048) : "";
   const strategy = body.strategy === "desktop" ? "desktop" : "mobile";
+  const urls = Array.isArray(body.urls)
+    ? body.urls.filter((u): u is string => typeof u === "string").map((u) => u.slice(0, 2048)).slice(0, 50)
+    : undefined;
 
   try {
-    const target = normaliseTarget(url).toString();
-    const sections = await runner({ url: target, strategy });
+    const bulk = slug === "bulk-status-checker";
+    const target = bulk ? `${urls?.length ?? 0} addresses` : normaliseTarget(url).toString();
+    const sections = await runner({ url: bulk ? "" : target, strategy, urls });
     let score = scoreFindings(allFindings(sections));
     if (slug === "page-speed") {
       const perf = sections[0]?.metrics?.[0]?.value;
       score = perf ? Number(perf) : undefined;
+    }
+    if (bulk) {
+      // The share of addresses that work, so one 404 in fifty doesn't read as zero.
+      const metric = (label: string) => Number(sections.flatMap((s) => s.metrics ?? []).find((m) => m.label === label)?.value ?? 0);
+      const checked = metric("Checked");
+      score = checked ? Math.round(((checked - metric("Broken")) / checked) * 100) : undefined;
     }
     const report: Report = { tool: slug, target, checkedAt: new Date().toISOString(), score, sections };
     return NextResponse.json(report, { headers: { "cache-control": "no-store" } });

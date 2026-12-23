@@ -1,6 +1,7 @@
 import "server-only";
 import type { Finding, Section } from "@/lib/report";
 import { analyseText, readingEaseLabel } from "@/lib/text";
+import type { PageResource } from "../html";
 import { safeFetch } from "../safe-fetch";
 import { kb, plural, type LoadedPage } from "../page";
 
@@ -328,6 +329,9 @@ export async function imageSections({ page }: LoadedPage): Promise<Section[]> {
   if (!imgs.length) {
     return [{ id: "images", title: "Images", findings: [{ id: "none", status: "info", title: "No images on this page" }] }];
   }
+  // Blur placeholders and tiny icons written into the page as data: addresses.
+  const inline = (src: string) => src.startsWith("data:");
+  const show = (src: string) => (inline(src) ? "inline image (data: address in the HTML)" : src);
   const noAlt = imgs.filter((i) => i.alt === null);
   findings.push(
     noAlt.length
@@ -337,18 +341,18 @@ export async function imageSections({ page }: LoadedPage): Promise<Section[]> {
           title: `${plural(noAlt.length, "image")} without alt text`,
           detail: "Alt text is read aloud to blind visitors and tells search engines what an image shows (it helps in Google Images).",
           fix: 'Describe each image in a few words: alt="Red leather handbag with gold clasp". For decorative images use alt="".',
-          items: list(noAlt.map((i) => i.src)),
+          items: list(noAlt.map((i) => show(i.src))),
         }
       : { id: "alt-missing", status: "pass", title: "Every image has an alt attribute" },
   );
-  const emptyAlt = imgs.filter((i) => i.alt === "");
+  const emptyAlt = imgs.filter((i) => i.alt === "" && !inline(i.src));
   if (emptyAlt.length) {
     findings.push({
       id: "alt-empty",
       status: "info",
       title: `${plural(emptyAlt.length, "image")} marked decorative (alt="")`,
       detail: "Right for decoration; check none of these carry meaning (products, charts, people).",
-      items: list(emptyAlt.map((i) => i.src), 10),
+      items: list([...new Set(emptyAlt.map((i) => i.src))], 10),
     });
   }
   const noSize = imgs.filter((i) => !i.width || !i.height);
@@ -360,12 +364,14 @@ export async function imageSections({ page }: LoadedPage): Promise<Section[]> {
           title: `${plural(noSize.length, "image")} without width and height`,
           detail: "Without them the page jumps as images load (layout shift, part of Core Web Vitals).",
           fix: "Add width and height attributes with the image's real size; CSS can still make it responsive.",
-          items: list(noSize.map((i) => i.src)),
+          items: list(noSize.map((i) => show(i.src))),
         }
       : { id: "dimensions", status: "pass", title: "Every image has width and height" },
   );
-  const eager = imgs.slice(3).filter((i) => i.loading !== "lazy");
-  if (imgs.length > 4) {
+  // Inline images cost no download, so only real files need lazy loading.
+  const files = imgs.filter((i) => !inline(i.src));
+  const eager = files.slice(3).filter((i) => i.loading !== "lazy");
+  if (files.length > 4) {
     findings.push(
       eager.length
         ? {
@@ -442,7 +448,7 @@ export async function imageSections({ page }: LoadedPage): Promise<Section[]> {
         columns: ["Image", "Alt text", "Size", "Type"],
         rows: imgs.slice(0, 100).map((i) => {
           const w = weighed.find((x) => x.src === i.src);
-          return [i.src, i.alt === null ? "(missing)" : i.alt || '""', w?.size ? kb(w.size) : "—", w?.type || "—"];
+          return [show(i.src), i.alt === null ? "(missing)" : i.alt || '""', w?.size ? kb(w.size) : "—", w?.type || "—"];
         }),
         note: imgs.length > 100 ? `First 100 of ${imgs.length}.` : undefined,
       },
@@ -748,6 +754,128 @@ export function contentSections({ response, page, html }: LoadedPage): Section[]
     { id: "two", title: "Top two-word phrases", table: { columns: ["Phrase", "Count", "Density"], rows: kw(stats.keywords.two) } },
     { id: "three", title: "Top three-word phrases", table: { columns: ["Phrase", "Count", "Density"], rows: kw(stats.keywords.three) } },
     { id: "source", title: "Where this came from", facts: [["Page", response.finalUrl]] },
+  ];
+}
+
+/* -------------------------------------------------------------- resources */
+
+export function resourceSections({ response, page }: LoadedPage): Section[] {
+  const pageUrl = new URL(response.finalUrl);
+  const secure = pageUrl.protocol === "https:";
+  // One entry per file; a file used both as src and in a srcset counts as the src.
+  const byKey = new Map<string, PageResource>();
+  for (const r of page.resources) {
+    const key = `${r.kind} ${r.url}`;
+    const seen = byKey.get(key);
+    if (!seen || (seen.variant && !r.variant)) byKey.set(key, r);
+  }
+  const res = [...byKey.values()];
+  const findings: Finding[] = [];
+
+  const insecure = secure ? res.filter((r) => r.url.startsWith("http:")) : [];
+  const active = insecure.filter((r) => ["script", "stylesheet", "iframe", "font", "form"].includes(r.kind));
+  const passive = insecure.filter((r) => !active.includes(r));
+  if (active.length) {
+    findings.push({
+      id: "mixed-active",
+      status: "fail",
+      title: `${plural(active.length, "file")} loaded over http:// on a secure page`,
+      detail: "Browsers block insecure scripts, styles, frames and form targets on an https page, so these parts of the page don't work.",
+      fix: "Change each address to https:// (or a relative address), and make sure the other server supports https.",
+      items: list(active.map((r) => `${r.kind}  ${r.url}`)),
+    });
+  }
+  if (passive.length) {
+    findings.push({
+      id: "mixed-passive",
+      status: "warn",
+      title: `${plural(passive.length, "image or media file")} over http://`,
+      detail: "Browsers try to upgrade these to https and drop them if that fails. Some show a \"Not secure\" warning.",
+      fix: "Change each address to https://.",
+      items: list(passive.map((r) => r.url)),
+    });
+  }
+  if (secure && !insecure.length) findings.push({ id: "mixed", status: "pass", title: "No mixed content: every file loads over https" });
+
+  const blockingScripts = res.filter((r) => r.kind === "script" && r.blocking);
+  findings.push(
+    blockingScripts.length
+      ? {
+          id: "blocking-scripts",
+          status: "warn",
+          title: `${plural(blockingScripts.length, "script")} in the <head> ${blockingScripts.length === 1 ? "holds" : "hold"} up the page`,
+          detail: "The browser stops building the page until each of these downloads and runs.",
+          fix: 'Add defer (or async for independent scripts like analytics) to each <script src>, or move it to the end of <body>.',
+          items: list(blockingScripts.map((r) => r.url)),
+        }
+      : { id: "blocking-scripts", status: "pass", title: "No script in the <head> holds up the page" },
+  );
+  const blockingCss = res.filter((r) => r.kind === "stylesheet" && r.blocking);
+  if (blockingCss.length > 2) {
+    findings.push({
+      id: "blocking-css",
+      status: "info",
+      title: `${plural(blockingCss.length, "stylesheet")} load before the first paint`,
+      detail: "Each one is a request the first screen waits for.",
+      fix: "Combine them, and inline the small part the first screen needs.",
+      items: list(blockingCss.map((r) => r.url)),
+    });
+  }
+
+  const site = (h: string) => h.replace(/^www\./, "");
+  const hosts = new Map<string, number>();
+  for (const r of res) {
+    if (r.kind === "form") continue;
+    try {
+      const host = new URL(r.url).hostname;
+      if (site(host) !== site(pageUrl.hostname)) hosts.set(host, (hosts.get(host) ?? 0) + 1);
+    } catch {
+      /* skip */
+    }
+  }
+  if (hosts.size) {
+    findings.push({
+      id: "third-party",
+      status: hosts.size > 10 ? "warn" : "info",
+      title: `Files from ${plural(hosts.size, "other site")}`,
+      detail: "Each new site costs a connection (often 100 to 300 ms on phones), and its scripts can slow or break your page.",
+      fix: hosts.size > 10 ? "Drop the ones you don't need, and host fonts and small libraries yourself." : undefined,
+      items: [...hosts.entries()].sort((x, y) => y[1] - x[1]).map(([h, n]) => `${h} (${plural(n, "file")})`),
+    });
+  }
+
+  const count = (k: string) => res.filter((r) => r.kind === k && !r.variant).length;
+  // srcset sizes are alternatives to one image: list them only when insecure.
+  const listed = res.filter((r) => !r.variant || insecure.includes(r));
+  const variants = res.length - listed.length;
+  const note = [
+    listed.length > 150 ? `First 150 of ${listed.length}.` : "",
+    variants ? `${plural(variants, "other image size")} from srcset not listed.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return [
+    { id: "checks", title: "Page files and mixed content", findings },
+    {
+      id: "counts",
+      title: "What the page loads",
+      metrics: [
+        { label: "Scripts", value: String(count("script")) },
+        { label: "Stylesheets", value: String(count("stylesheet")) },
+        { label: "Images", value: String(count("image")) },
+        { label: "Frames", value: String(count("iframe")) },
+        { label: "Other sites", value: String(hosts.size) },
+      ],
+    },
+    {
+      id: "list",
+      title: "Files",
+      table: {
+        columns: ["Type", "Address", "Blocks first paint"],
+        rows: listed.slice(0, 150).map((r) => [r.kind, r.url, r.blocking ? "Yes" : ""]),
+        note: note || undefined,
+      },
+    },
   ];
 }
 

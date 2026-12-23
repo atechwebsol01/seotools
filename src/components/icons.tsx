@@ -21,6 +21,11 @@ import {
   Type,
   Unlink,
   Waypoints,
+  Layers,
+  ListChecks,
+  MailCheck,
+  ShieldHalf,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -47,6 +52,11 @@ const ICONS: Record<string, LucideIcon> = {
   Type,
   Unlink,
   Waypoints,
+  Layers,
+  ListChecks,
+  MailCheck,
+  ShieldHalf,
+  Workflow,
 };
 
 export function ToolIcon({ name, size = 20 }: { name: string; size?: number }) {

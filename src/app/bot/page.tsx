@@ -23,16 +23,21 @@ export default function BotPage() {
       </pre>
       <h2>What it does</h2>
       <p>
-        It only visits when a person runs a check, and only fetches what that check needs: the page they entered, its
-        images and links (to check they work), robots.txt, the sitemap and a few sample addresses from it. It doesn&apos;t
-        crawl whole sites, fill in forms or log in, and it never contacts private network addresses.
+        It only visits when a person runs a check, and only fetches what that check needs: the page they entered, the
+        files and links on it (to check they work), robots.txt, the sitemap and a few sample addresses from it. It
+        doesn&apos;t fill in forms or log in, and it never contacts private network addresses.
+      </p>
+      <p>
+        When someone runs the site crawl or the full audit, it also follows links from that page to other pages on the
+        same site: at most 50 pages, four at a time, and never an address your robots.txt closes to ATECH-SEOTools.
       </p>
       <p>
         Each check is limited in size and time, and every visitor is limited to a small number of checks a minute.
       </p>
       <h2>How to block it</h2>
-      <p>Add this to your robots.txt, or block the user agent on your server:</p>
+      <p>The site crawl obeys robots.txt. Add this to stop it:</p>
       <pre className="code">{"User-agent: ATECH-SEOTools\nDisallow: /"}</pre>
+      <p>To stop single-page checks as well, block the user agent on your server.</p>
       <h2>Contact</h2>
       <p>
         Questions or problems: <a href="https://atechwebsolutions.com">ATECH Web Solutions</a>.

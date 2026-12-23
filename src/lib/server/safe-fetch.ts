@@ -265,7 +265,8 @@ function request(url: URL, method: "GET" | "HEAD", options: FetchOptions, timeou
         const headers: Record<string, string> = {};
         for (const [key, value] of Object.entries(res.headers)) {
           if (value === undefined) continue;
-          headers[key.toLowerCase()] = Array.isArray(value) ? value.join(", ") : value;
+          // Cookies keep one per line: their Expires dates contain commas.
+          headers[key.toLowerCase()] = Array.isArray(value) ? value.join(key.toLowerCase() === "set-cookie" ? "\n" : ", ") : value;
         }
         const status = res.statusCode ?? 0;
         const done = (body: string, transferBytes: number, bytes: number, truncated: boolean) =>

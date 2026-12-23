@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { HireCta } from "@/components/chrome";
 import { ToolIcon } from "@/components/icons";
+import { BulkStatus } from "@/components/tools/bulk-status";
 import { LlmsTxtGenerator } from "@/components/tools/llms-generator";
 import { MetaTagGenerator } from "@/components/tools/meta-tag-generator";
 import { RobotsTxtGenerator } from "@/components/tools/robots-generator";
@@ -44,6 +45,10 @@ const WAITING: Record<string, string> = {
   "broken-link-checker": "Following every link on the page",
   "sitemap-validator": "Reading the sitemap and spot-checking addresses",
   "image-seo-checker": "Weighing the images",
+  "site-crawler": "Following links across the site, a few pages at a time (up to a minute)",
+  "email-security-checker": "Reading SPF, DKIM, DMARC and MTA-STS records",
+  "tech-stack-checker": "Reading the page, headers and cookies",
+  "mixed-content-checker": "Listing every file the page loads",
 };
 
 export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
@@ -98,7 +103,9 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
         </div>
       </div>
 
-      {tool.server ? (
+      {tool.input === "urls" ? (
+        <BulkStatus />
+      ) : tool.server ? (
         <Suspense>
           <UrlTool
             slug={tool.slug}

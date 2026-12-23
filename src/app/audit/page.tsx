@@ -8,7 +8,7 @@ import { ToolIcon } from "@/components/icons";
 export const metadata: Metadata = {
   title: "Free Website SEO Audit: Speed, SEO, Links, Security",
   description:
-    "Audit any website free: Lighthouse speed and Core Web Vitals, meta tags, headings, images, broken links, robots.txt, sitemap, redirects, SSL, security headers, DNS and AI search readiness, with fixes.",
+    "Audit any website free: Lighthouse speed and Core Web Vitals, meta tags, headings, images, a 25-page crawl, broken links, robots.txt, sitemap, redirects, SSL, HTTP/2, security headers, SPF, DKIM, DMARC and AI search readiness, with fixes.",
   alternates: { canonical: "/audit" },
 };
 
@@ -24,7 +24,7 @@ export default function AuditPage() {
         </span>
         <div>
           <h1>Full website audit</h1>
-          <p>Sixteen checks in one report: speed, search, links, security, AI readiness and your domain. Takes about a minute.</p>
+          <p>Speed, on-page SEO, 25 crawled pages, links, security, AI readiness and your domain in one report. Run it all, or pick only the parts you need. Takes about a minute.</p>
         </div>
       </div>
       <Suspense>

@@ -11,25 +11,54 @@ import { AI_BOTS, SEARCH_BOTS } from "@/lib/bots";
 
 /* ----------------------------------------------------------- broken links */
 
+/**
+ * Sites that refuse automated visitors (login walls, 429 "too many requests", or no
+ * answer at all to a data-centre address). A failure from one of these says nothing
+ * about whether the link works, so it's listed for a check by hand, not as broken.
+ */
+const BOT_WALLS = [
+  "instagram.com", "facebook.com", "fb.com", "fb.me", "linkedin.com", "lnkd.in", "x.com", "twitter.com", "t.co",
+  "tiktok.com", "threads.net", "pinterest.com", "quora.com", "reddit.com", "medium.com", "glassdoor.com",
+  "indeed.com", "yelp.com", "crunchbase.com", "upwork.com", "fiverr.com", "snapchat.com", "tripadvisor.com",
+  "amazon.com", "amazon.co.uk", "booking.com", "airbnb.com", "etsy.com", "behance.net", "dribbble.com",
+];
+
+export function isBotWall(href: string): boolean {
+  try {
+    const host = new URL(href).hostname.toLowerCase();
+    return BOT_WALLS.some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
+/** A link's status, asked politely: HEAD first, then GET for servers that mishandle HEAD. */
+export async function probeLink(href: string): Promise<{ status: number; final: string; hops: number; error: string }> {
+  let headError = "";
+  try {
+    const res = await safeFetch(href, { method: "HEAD", timeoutMs: 8000 });
+    if (![403, 404, 405, 501].includes(res.status)) return { status: res.status, final: res.finalUrl, hops: res.redirects.length, error: "" };
+  } catch (error) {
+    headError = (error as Error).message;
+  }
+  try {
+    const res = await safeFetch(href, { timeoutMs: 10_000, maxBytes: 64 * 1024 });
+    return { status: res.status, final: res.finalUrl, hops: res.redirects.length, error: "" };
+  } catch (error) {
+    return { status: 0, final: "", hops: 0, error: (error as Error).message || headError };
+  }
+}
+
 export async function linkSections({ response, page }: LoadedPage, limit = 150): Promise<Section[]> {
   const unique = [...new Map(page.links.map((l) => [l.href, l])).values()];
   const toCheck = unique.slice(0, limit);
-  const checked = await mapLimit(toCheck, 8, async (link) => {
-    try {
-      let res = await safeFetch(link.href, { method: "HEAD", timeoutMs: 8000 });
-      if ([403, 405, 501].includes(res.status) || res.status === 0) {
-        res = await safeFetch(link.href, { timeoutMs: 8000, maxBytes: 64 * 1024 });
-      }
-      return { ...link, status: res.status, final: res.finalUrl, hops: res.redirects.length, error: "" };
-    } catch (error) {
-      return { ...link, status: 0, final: "", hops: 0, error: (error as Error).message };
-    }
-  });
+  const checked = await mapLimit(toCheck, 8, async (link) => ({ ...link, ...(await probeLink(link.href)) }));
   const broken = checked.filter((c) => c.status >= 400 || c.status === 0);
-  // Sites that block robots (LinkedIn 999, some 403/429) are not truly broken.
-  const blockedBots = broken.filter((c) => [403, 429, 999].includes(c.status));
+  // Sites that block robots (LinkedIn 999, Instagram's login wall, some 403/429) are not truly broken.
+  const blockedBots = broken.filter((c) => [403, 429, 999].includes(c.status) || (isBotWall(c.href) && c.status !== 404 && c.status !== 410));
   const reallyBroken = broken.filter((c) => !blockedBots.includes(c));
-  const redirected = checked.filter((c) => c.hops > 0 && c.status < 400);
+  // A social site sending a checker to its login page says nothing about the link.
+  const redirected = checked.filter((c) => c.hops > 0 && c.status < 400 && !isBotWall(c.href));
   const internal = unique.filter((l) => l.internal).length;
   const nofollow = unique.filter((l) => /nofollow|ugc|sponsored/.test(l.rel)).length;
   const insecure =
@@ -42,7 +71,7 @@ export async function linkSections({ response, page }: LoadedPage, limit = 150):
           title: `${plural(reallyBroken.length, "broken link")}`,
           detail: "Broken links frustrate visitors and waste the attention search engines give your site.",
           fix: "Update each link to the right address, or remove it.",
-          items: reallyBroken.map((c) => `${c.status || "no answer"}  ${c.href}${c.text ? `  ("${c.text.slice(0, 60)}")` : ""}`),
+          items: reallyBroken.map((c) => `${c.status || `no answer (${c.error || "timed out"})`}  ${c.href}${c.text ? `  ("${c.text.slice(0, 60)}")` : ""}`),
         }
       : { id: "broken", status: "pass", title: `No broken links (checked ${toCheck.length})` },
   ];
@@ -50,9 +79,9 @@ export async function linkSections({ response, page }: LoadedPage, limit = 150):
     findings.push({
       id: "blocked",
       status: "info",
-      title: blockedBots.length === 1 ? "1 link refused our checker" : `${blockedBots.length} links refused our checker`,
-      detail: "These sites block automated visitors (common for LinkedIn, Instagram, some shops). Check them in a browser.",
-      items: blockedBots.map((c) => `${c.status}  ${c.href}`),
+      title: blockedBots.length === 1 ? "1 link to a site that blocks checkers" : `${blockedBots.length} links to sites that block checkers`,
+      detail: "These sites refuse automated visitors (LinkedIn, Instagram, Facebook and some shops do), so no checker can tell whether the page exists. Open them once in a browser to be sure.",
+      items: blockedBots.map((c) => `${c.status || "no answer"}  ${c.href}`),
     });
   }
   if (redirected.length) {
@@ -99,7 +128,7 @@ export async function linkSections({ response, page }: LoadedPage, limit = 150):
       table: {
         columns: ["Status", "Link", "Text", "Type"],
         rows: checked.map((c) => [
-          c.status || "error",
+          c.status || (isBotWall(c.href) ? "blocks checkers" : "no answer"),
           c.href,
           c.text.slice(0, 80),
           `${c.internal ? "internal" : "external"}${c.rel ? ` (${c.rel})` : ""}`,
@@ -391,7 +420,7 @@ interface SitemapEntry {
   lastmod?: string;
 }
 
-function parseSitemap(xml: string): { urls: SitemapEntry[]; children: string[] } {
+export function parseSitemap(xml: string): { urls: SitemapEntry[]; children: string[] } {
   const doc = parseDocument(xml, { xmlMode: true });
   const nameIs = (n: string) => (el: { name: string }) => el.name.replace(/^.*:/, "").toLowerCase() === n;
   const get = (el: Element, n: string) => {

@@ -13,7 +13,7 @@ export const CATEGORIES: { id: Category; name: string; blurb: string }[] = [
   { id: "generators", name: "Generators", blurb: "Write the code for you." },
 ];
 
-export type Input = "url" | "domain" | "none";
+export type Input = "url" | "domain" | "urls" | "none";
 
 export interface Tool {
   slug: string;
@@ -186,7 +186,50 @@ export const TOOLS: Tool[] = [
       ["Why does a working link show as refused?", "Some sites (LinkedIn, Instagram, some shops) block automated visitors. Those are listed separately so you can check them by hand."],
       ["Do broken outbound links hurt SEO?", "A few won't, but many suggest a neglected page and a poor experience. Fix the ones on your important pages first."],
     ],
-    related: ["redirect-checker", "sitemap-validator", "website-audit"],
+    related: ["site-crawler", "redirect-checker", "sitemap-validator"],
+  },
+  {
+    slug: "site-crawler",
+    name: "Site crawler",
+    category: "crawl",
+    short: "Follows your links across up to 50 pages: broken pages, duplicate titles, orphans.",
+    seoTitle: "Free Site Crawler: Find Broken Pages & Duplicate Titles",
+    seoDescription:
+      "Crawl up to 50 pages of your website like a search engine: broken pages, redirects, missing or duplicate titles and descriptions, missing H1s, thin pages and pages no link points to.",
+    input: "url",
+    server: true,
+    icon: "Workflow",
+    about: [
+      "Search engines find your pages by following links, one after another. This tool does the same from the address you enter, up to 50 pages, and checks every page it reaches.",
+      "You get the problems that only show across a whole site: two pages with the same title, pages that link to a page that's gone, pages buried many clicks deep, and pages in your sitemap that nothing links to. It obeys your robots.txt.",
+    ],
+    faq: [
+      ["Why only 50 pages?", "To keep each check quick and gentle on your server. The pages nearest your home page are crawled first, and those matter most."],
+      ["What is an orphan page?", "A page listed in your sitemap that no other page links to. Search engines find it, but treat it as unimportant because your own site doesn't point to it."],
+      ["Will it slow my site down?", "No. It fetches four pages at a time, once, and stops at 50."],
+    ],
+    related: ["broken-link-checker", "sitemap-validator", "website-audit"],
+  },
+  {
+    slug: "bulk-status-checker",
+    name: "Bulk HTTP status checker",
+    category: "crawl",
+    short: "Paste up to 50 addresses: status code, redirects and where each one ends.",
+    seoTitle: "Bulk HTTP Status Code Checker (up to 50 URLs)",
+    seoDescription:
+      "Check the HTTP status of up to 50 URLs at once: 200, 301, 302, 404 or 500, every redirect hop, the final address and the response time.",
+    input: "urls",
+    server: true,
+    icon: "ListChecks",
+    about: [
+      "Paste a list of addresses, one per line, and see what each one answers: 200 (fine), 301 or 302 (redirects, with every hop), 404 (gone) or 5xx (server error).",
+      "Useful after moving a site or changing addresses: paste the old addresses and make sure each one redirects once, permanently, to the right new page.",
+    ],
+    faq: [
+      ["What's the difference between 301 and 302?", "301 is a permanent move: search engines pass the old address's ranking to the new one. 302 is temporary: they may keep showing the old address."],
+      ["Can I check more than 50?", "Run the list in batches of 50. The limit keeps each check quick for everyone."],
+    ],
+    related: ["redirect-checker", "site-crawler", "broken-link-checker"],
   },
   {
     slug: "redirect-checker",
@@ -273,9 +316,9 @@ export const TOOLS: Tool[] = [
     slug: "http-header-checker",
     name: "HTTP headers & security",
     category: "technical",
-    short: "Status, response time, compression, caching and a security-header grade.",
+    short: "Status, response time, HTTP/2, compression, caching, cookies and a security-header grade.",
     seoTitle: "HTTP Header Checker & Security Headers Test",
-    seoDescription: "See a page's HTTP status and response headers, time to first byte, compression and caching, and grade its security headers (HSTS, CSP, X-Frame-Options and more).",
+    seoDescription: "See a page's HTTP status and response headers, time to first byte, HTTP/2 and HTTP/3, compression, caching and cookie flags, and grade its security headers (HSTS, CSP, X-Frame-Options and more).",
     input: "url",
     server: true,
     icon: "ServerCog",
@@ -287,7 +330,49 @@ export const TOOLS: Tool[] = [
       ["What's a good time to first byte?", "Under about 600 ms from where your visitors are. Ours is measured from our server, so treat it as a guide."],
       ["Will security headers break my site?", "HSTS, X-Content-Type-Options, Referrer-Policy and X-Frame-Options rarely do. Content-Security-Policy can, so start it in report-only mode."],
     ],
-    related: ["ssl-checker", "redirect-checker", "page-speed"],
+    related: ["mixed-content-checker", "ssl-checker", "tech-stack-checker"],
+  },
+  {
+    slug: "mixed-content-checker",
+    name: "Mixed content & page files",
+    category: "technical",
+    short: "Every file a page loads: insecure http:// files, scripts that block the page, other sites.",
+    seoTitle: "Mixed Content Checker & Page Resources Scanner",
+    seoDescription:
+      "Find insecure http:// scripts, styles, images and frames on an https page, scripts in the <head> that block rendering, and every other site a page loads files from.",
+    input: "url",
+    server: true,
+    icon: "ShieldHalf",
+    about: [
+      "A secure (https) page that loads a script, stylesheet or frame over plain http has mixed content: browsers block those files, so parts of the page break, and the padlock can disappear.",
+      "We list every file the page asks for, flag the insecure ones, the scripts in the <head> that make the page wait, and the other sites your page depends on.",
+    ],
+    faq: [
+      ["How do I fix mixed content?", "Change each http:// address to https:// (or to a relative address like /images/logo.png). If the other site has no https version, host the file yourself."],
+      ["Why do other sites matter?", "Every extra site costs a new connection before its file can load, and a slow or broken third-party script can slow or break your page."],
+    ],
+    related: ["http-header-checker", "page-speed", "ssl-checker"],
+  },
+  {
+    slug: "tech-stack-checker",
+    name: "Website technology checker",
+    category: "technical",
+    short: "What a site is built with: CMS, framework, server, hosting, analytics, payments.",
+    seoTitle: "What Is This Website Built With? Technology Checker",
+    seoDescription:
+      "See what any website is built with: WordPress, Shopify, Next.js or another CMS or framework, its web server, hosting and CDN, analytics, payment and chat tools, and whether search engines can read its content without JavaScript.",
+    input: "url",
+    server: true,
+    icon: "Layers",
+    about: [
+      "We read a page's HTML, headers and cookies and match them against the signs that over 90 common tools leave: site builders and shops, frameworks, servers, hosts, analytics, payments and chat.",
+      "For JavaScript frameworks we also check what matters for SEO: whether the words are in the HTML, or only appear after JavaScript runs, which some search engines and most AI crawlers never do.",
+    ],
+    faq: [
+      ["Why is a tool I use missing?", "Some tools load only after a click or a delay, and some hide their signs. We report only what the page shows on first load."],
+      ["Does the technology affect SEO?", "Less than people think. What matters is the result: fast pages, text in the HTML, clean addresses and good content. Any of these tools can do that well or badly."],
+    ],
+    related: ["http-header-checker", "mixed-content-checker", "page-speed"],
   },
   {
     slug: "ssl-checker",
@@ -314,7 +399,7 @@ export const TOOLS: Tool[] = [
     slug: "dns-lookup",
     name: "DNS lookup & email security",
     category: "domain",
-    short: "A, AAAA, MX, NS, TXT and CAA records, with SPF and DMARC checks.",
+    short: "A, AAAA, MX, NS, TXT and CAA records, with SPF, DKIM and DMARC checks.",
     seoTitle: "DNS Lookup with SPF & DMARC Check",
     seoDescription: "Look up a domain's DNS records (A, AAAA, CNAME, MX, NS, TXT, CAA, SOA) and check email security: SPF, DMARC and name servers.",
     input: "domain",
@@ -329,7 +414,30 @@ export const TOOLS: Tool[] = [
       ["Why do my emails go to spam?", "Missing or broken SPF and DMARC are the most common reasons. Gmail and Yahoo now require both from anyone sending in bulk."],
       ["How long do DNS changes take?", "Usually minutes, up to the record's TTL (often an hour). The \"48 hours\" rule is mostly a thing of the past."],
     ],
-    related: ["domain-age-checker", "ssl-checker", "http-header-checker"],
+    related: ["email-security-checker", "domain-age-checker", "ssl-checker"],
+  },
+  {
+    slug: "email-security-checker",
+    name: "SPF, DKIM & DMARC checker",
+    category: "domain",
+    short: "Will your email reach the inbox? SPF lookups, DKIM keys, DMARC policy, MTA-STS.",
+    seoTitle: "SPF, DKIM & DMARC Checker: Email Deliverability Test",
+    seoDescription:
+      "Check a domain's email security: SPF record and its 10-lookup limit, DKIM keys for Google, Microsoft, Brevo, Mailchimp and more, DMARC policy and reports, MTA-STS, TLS-RPT and BIMI.",
+    input: "domain",
+    server: true,
+    icon: "MailCheck",
+    placeholder: "example.com",
+    about: [
+      "Gmail, Yahoo and Outlook check three DNS records before they trust an email: SPF (which servers may send for you), DKIM (a signature on each message) and DMARC (what to do with mail that fails).",
+      "We read all three, count SPF's DNS lookups (receivers give up after 10), look for DKIM keys under the names common providers use, and tell you when your DMARC policy is ready to move from monitoring to protection.",
+    ],
+    faq: [
+      ["Why do my emails go to spam?", "Missing or broken SPF, DKIM or DMARC is the most common cause. Since 2024 Gmail and Yahoo require all three from anyone sending in bulk."],
+      ["Why can't you find my DKIM key?", "Each provider names its key differently (the \"selector\"), and DNS can't list them. We try over 30 common ones; your email provider's settings show the name it uses."],
+      ["When should I move DMARC from p=none?", "Once your reports show all your real email passes SPF or DKIM. If your provider signs with DKIM, you can usually move to p=quarantine straight away."],
+    ],
+    related: ["dns-lookup", "domain-age-checker", "ssl-checker"],
   },
   {
     slug: "domain-age-checker",

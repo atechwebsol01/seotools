@@ -3,52 +3,12 @@
 import { ArrowRight, TriangleAlert } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AREAS, checksParam, parseChecks, type Area } from "@/lib/areas";
 import { allFindings, scoreFindings, type Finding, type Report, type Section } from "@/lib/report";
+import { AreaPicker } from "./area-picker";
 import { runTool } from "./url-tool";
 import { FindingList, ScoreRing, SectionView, StatusIcon, scoreColour } from "./report/parts";
 import { ReportActions } from "./report/report-view";
-
-interface Area {
-  id: string;
-  name: string;
-  calls: { slug: string; label: string }[];
-  weight: number;
-}
-
-const AREAS: Area[] = [
-  { id: "speed", name: "Speed on phones", calls: [{ slug: "page-speed", label: "Lighthouse speed test" }], weight: 3 },
-  { id: "page", name: "On-page SEO", calls: [{ slug: "audit-page", label: "Reading the page" }], weight: 3 },
-  {
-    id: "crawl",
-    name: "Crawling & indexing",
-    calls: [
-      { slug: "robots-txt-tester", label: "robots.txt" },
-      { slug: "sitemap-validator", label: "Sitemap" },
-      { slug: "redirect-checker", label: "Redirects" },
-    ],
-    weight: 2,
-  },
-  { id: "links", name: "Links", calls: [{ slug: "broken-link-checker", label: "Checking links" }], weight: 1 },
-  {
-    id: "security",
-    name: "Security",
-    calls: [
-      { slug: "ssl-checker", label: "SSL certificate" },
-      { slug: "http-header-checker", label: "Headers" },
-    ],
-    weight: 2,
-  },
-  { id: "ai", name: "AI search", calls: [{ slug: "ai-crawler-checker", label: "AI crawlers" }], weight: 1 },
-  {
-    id: "domain",
-    name: "Domain & email",
-    calls: [
-      { slug: "domain-age-checker", label: "Registration" },
-      { slug: "dns-lookup", label: "DNS and email" },
-    ],
-    weight: 1,
-  },
-];
 
 type CallState = { status: "running" } | { status: "done"; report: Report } | { status: "error"; error: string };
 
@@ -69,16 +29,22 @@ export function Audit() {
   const params = useSearchParams();
   const router = useRouter();
   const initial = params.get("url") ?? "";
+  const initialChecks = params.get("checks");
   const [value, setValue] = useState(initial);
+  const [checks, setChecks] = useState<string[]>(() => parseChecks(initialChecks));
+  /** The areas of the run on screen (the picker may change before the next run). */
+  const [areas, setAreas] = useState<Area[]>([]);
   const [target, setTarget] = useState("");
   const [results, setResults] = useState<Record<string, CallState>>({});
   const ran = useRef(false);
   const generation = useRef(0);
 
-  const start = useCallback((url: string) => {
+  const start = useCallback((url: string, ids: string[]) => {
     const gen = ++generation.current;
+    const picked = AREAS.filter((a) => ids.includes(a.id));
     setTarget(url);
-    const calls = AREAS.flatMap((a) => a.calls);
+    setAreas(picked);
+    const calls = picked.flatMap((a) => a.calls);
     setResults(Object.fromEntries(calls.map((c) => [c.slug, { status: "running" } as CallState])));
     // The slow speed test first, so it overlaps everything else.
     for (const c of calls) {
@@ -95,16 +61,19 @@ export function Audit() {
   useEffect(() => {
     if (initial && !ran.current) {
       ran.current = true;
-      start(initial);
+      start(initial, parseChecks(initialChecks));
     }
-  }, [initial, start]);
+  }, [initial, initialChecks, start]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const url = value.trim();
     if (!url) return;
-    router.replace(`?url=${encodeURIComponent(url)}`, { scroll: false });
-    start(url);
+    const q = new URLSearchParams({ url });
+    const only = checksParam(checks);
+    if (only) q.set("checks", only);
+    router.replace(`?${q.toString()}`, { scroll: false });
+    start(url, checks);
   };
 
   const pageError = results["audit-page"]?.status === "error" ? (results["audit-page"] as { error: string }).error : "";
@@ -114,7 +83,7 @@ export function Audit() {
   const overall = useMemo(() => {
     let sum = 0;
     let weights = 0;
-    for (const a of AREAS) {
+    for (const a of areas) {
       const s = areaScore(a, results);
       if (s !== undefined) {
         sum += s * a.weight;
@@ -122,11 +91,11 @@ export function Audit() {
       }
     }
     return weights ? Math.round(sum / weights) : undefined;
-  }, [results]);
+  }, [results, areas]);
 
   const top = useMemo(() => {
     const out: (Finding & { area: string })[] = [];
-    for (const a of AREAS) {
+    for (const a of areas) {
       for (const c of a.calls) {
         const r = results[c.slug];
         if (r?.status !== "done") continue;
@@ -134,18 +103,20 @@ export function Audit() {
       }
     }
     return out.sort((x, y) => (x.status === y.status ? 0 : x.status === "fail" ? -1 : 1)).slice(0, 10);
-  }, [results]);
+  }, [results, areas]);
 
   const combined: Report | null = useMemo(() => {
     if (!target || running) return null;
     const sections: Section[] = [];
-    for (const a of AREAS)
+    for (const a of areas)
       for (const c of a.calls) {
         const r = results[c.slug];
         if (r?.status === "done") sections.push(...r.report.sections.map((s) => ({ ...s, title: `${a.name}: ${s.title}` })));
       }
-    return { tool: "website-audit", target, checkedAt: new Date().toISOString(), score: overall, sections };
-  }, [results, running, target, overall]);
+    const full = areas.length === AREAS.length;
+    return { tool: full ? "website-audit" : "custom-check", target, checkedAt: new Date().toISOString(), score: overall, sections };
+  }, [results, running, target, overall, areas]);
+  const full = areas.length === AREAS.length;
 
   return (
     <div>
@@ -166,9 +137,10 @@ export function Audit() {
           required
         />
         <button className="btn btn-primary" type="submit" disabled={running > 0}>
-          {running ? "Auditing…" : "Audit"} <ArrowRight size={16} aria-hidden="true" />
+          {running ? "Checking…" : checks.length === AREAS.length ? "Audit" : "Check"} <ArrowRight size={16} aria-hidden="true" />
         </button>
       </form>
+      <AreaPicker value={checks} onChange={setChecks} disabled={running > 0} />
 
       {pageError && (
         <div className="error-box" style={{ marginTop: "1rem" }}>
@@ -183,8 +155,9 @@ export function Audit() {
             <div style={{ display: "flex", gap: "1.25rem", alignItems: "center" }}>
               {overall !== undefined ? <ScoreRing score={overall} label="overall" size={108} /> : <span className="spinner" aria-hidden="true" />}
               <div>
-                <h2>Website audit</h2>
+                <h2>{full ? "Website audit" : "Custom check"}</h2>
                 <div className="target">{target}</div>
+                {!full && <div className="hint">{areas.map((a) => a.name).join(" · ")}</div>}
                 <div className="hint" aria-live="polite">
                   {running ? `Running ${running} of ${total} checks… the speed test takes up to a minute.` : "All checks finished."}
                 </div>
@@ -196,7 +169,7 @@ export function Audit() {
           <div className="audit-grid">
             <nav className="audit-nav" aria-label="Audit sections">
               {top.length > 0 && <a href="#top-fixes">Top fixes</a>}
-              {AREAS.map((a) => {
+              {areas.map((a) => {
                 const s = areaScore(a, results);
                 const busy = a.calls.some((c) => results[c.slug]?.status === "running");
                 return (
@@ -222,7 +195,7 @@ export function Audit() {
                   </div>
                 </section>
               )}
-              {AREAS.map((a) => {
+              {areas.map((a) => {
                 const s = areaScore(a, results);
                 return (
                   <section key={a.id} className="area" id={`area-${a.id}`}>

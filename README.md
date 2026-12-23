@@ -8,8 +8,13 @@ Free, honest SEO tools and a full website audit. No sign-up, no ads, no spam tri
 
 ## What it does
 
-**Full website audit**: sixteen checks in one report, with an overall score, a score per area and a "top fixes" list:
-speed on phones, on-page SEO, crawling and indexing, links, security, AI search readiness, domain and email.
+**Full website audit**: eighteen checks in one report, with an overall score, a score per area and a "top fixes" list:
+speed on phones, on-page SEO and the files a page loads, a 25-page crawl, crawling and indexing, links, security, AI
+search readiness, domain and email. Visitors can run all of it or pick only the areas they want
+(`/audit?url=example.com&checks=speed,security`).
+
+Every Lighthouse problem comes with the files or lines it is about and a plain fix, so the report can be acted on
+without opening PageSpeed Insights.
 
 **Tools that check a live site**
 
@@ -21,14 +26,19 @@ speed on phones, on-page SEO, crawling and indexing, links, security, AI search 
 | Image SEO checker | Missing alt text, images over 200 KB, old formats, missing width/height, broken images |
 | Social share preview | How a link looks on WhatsApp, Facebook, X and LinkedIn; Open Graph checks |
 | Structured data checker | schema.org JSON-LD and microdata: syntax and the properties rich results need |
-| Broken link checker | Up to 150 links: broken, redirected, insecure; sites that block robots listed apart |
+| Site crawler | Follows links across up to 50 pages: broken pages, duplicate titles and descriptions, missing H1s, thin, slow and deep pages, orphans |
+| Bulk HTTP status checker | Up to 50 pasted addresses: status, every redirect hop, final address, time |
+| Broken link checker | Up to 150 links: broken, redirected, insecure; sites that block checkers (Instagram, LinkedIn…) listed apart |
 | Redirect checker | Redirect chains, 301 vs 302, whether http / https / www / non-www agree |
 | Robots.txt tester | Which search and AI crawlers may visit an address |
 | XML sitemap validator | Sitemap indexes, URL counts, lastmod, a spot-check of 20 addresses |
 | AI search readiness | AI search vs AI training crawlers, llms.txt, structured data |
-| HTTP headers & security | Status, time to first byte, compression, caching, a security-header grade |
+| HTTP headers & security | Status, time to first byte, HTTP/2 and HTTP/3, compression, caching, a security-header grade, CSP and cookie checks |
+| Mixed content & page files | Every file a page loads: insecure http:// files, render-blocking scripts, other sites |
+| Website technology checker | CMS, framework, server, hosting, analytics, payments; whether content needs JavaScript |
 | SSL certificate checker | Trust, names covered, expiry, TLS version, chain |
-| DNS lookup & email security | A, AAAA, MX, NS, TXT, CAA, SOA; SPF and DMARC checks |
+| DNS lookup & email security | A, AAAA, MX, NS, TXT, CAA, SOA; SPF, DKIM and DMARC checks |
+| SPF, DKIM & DMARC checker | SPF and its 10-lookup limit, DKIM keys for common senders, DMARC policy, MTA-STS, TLS-RPT, BIMI |
 | Domain age & registration | Registration and expiry dates, registrar, transfer lock, DNSSEC (from RDAP) |
 | Keyword density checker | Top words and phrases on a page, reading ease |
 
@@ -60,7 +70,9 @@ through [`src/lib/server/safe-fetch.ts`](src/lib/server/safe-fetch.ts):
   between a check and the connection;
 - redirects are followed one hop at a time and every hop is checked again;
 - 10-second timeouts, a 5 MB cap per response, at most 150 links and 20 sitemap addresses per check;
-- a per-visitor limit of 60 checks a minute (10 speed tests).
+- the site crawl stays on one host, fetches four pages at a time, stops at 50 pages or 75 seconds and obeys
+  robots.txt;
+- a per-visitor limit of 60 checks a minute (10 for speed tests, crawls and bulk checks).
 
 The crawler identifies itself as `ATECH-SEOTools/1.0` and explains itself at [`/bot`](https://seotools.atechwebsolutions.com/bot).
 

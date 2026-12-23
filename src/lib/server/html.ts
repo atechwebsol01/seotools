@@ -46,6 +46,16 @@ export interface PageImage {
   srcset: boolean;
 }
 
+/** A file the page loads by itself (not a link the visitor clicks). */
+export interface PageResource {
+  kind: "script" | "stylesheet" | "image" | "iframe" | "media" | "font" | "form" | "other";
+  url: string;
+  /** In the <head> and loaded in a way that stops the page showing until it arrives. */
+  blocking: boolean;
+  /** One of several sizes in a srcset: the browser loads only one of them. */
+  variant?: boolean;
+}
+
 export interface JsonLdBlock {
   raw: string;
   data?: unknown;
@@ -72,6 +82,7 @@ export interface ParsedPage {
   microdataTypes: string[];
   scripts: number;
   stylesheets: number;
+  resources: PageResource[];
   /** Visible text of the main content, whitespace collapsed. */
   text: string;
   wordCount: number;
@@ -212,6 +223,7 @@ export function parsePage(html: string, pageUrl: string): ParsedPage {
     microdataTypes,
     scripts: scriptEls.filter((el) => getAttributeValue(el, "src")).length,
     stylesheets: linkEls.filter((el) => relHas(el, "stylesheet")).length,
+    resources: collectResources(doc, linkBase, relHas),
   };
 
   // Visible text: drop what never shows, then prefer <main> / <article>.
@@ -240,6 +252,61 @@ export function parsePage(html: string, pageUrl: string): ParsedPage {
     wordCount,
     textRatio: html.length ? Math.min(1, Buffer.byteLength(allText) / Buffer.byteLength(html)) : 0,
   };
+}
+
+function collectResources(doc: Document, base: URL, relHas: (el: Element, r: string) => boolean): PageResource[] {
+  const out: PageResource[] = [];
+  const add = (kind: PageResource["kind"], raw: string | undefined, blocking = false, variant = false) => {
+    const url = resolve(raw, base);
+    if (url) out.push(variant ? { kind, url, blocking, variant } : { kind, url, blocking });
+  };
+  const srcset = (value: string | undefined) => (value ?? "").split(",").map((c) => c.trim().split(/\s+/)[0]).filter(Boolean);
+  for (const el of findAll(() => true, doc.children)) {
+    const a = (n: string) => getAttributeValue(el, n);
+    switch (el.name) {
+      case "script": {
+        if (!a("src")) break;
+        const type = (a("type") ?? "").toLowerCase();
+        // nomodule scripts are for old browsers: current ones skip them.
+        const deferred = a("async") !== undefined || a("defer") !== undefined || a("nomodule") !== undefined || type === "module";
+        add("script", a("src"), isInside(el, "head") && !deferred && !/json|template/.test(type));
+        break;
+      }
+      case "link": {
+        if (relHas(el, "stylesheet")) {
+          const media = (a("media") ?? "all").toLowerCase();
+          add("stylesheet", a("href"), isInside(el, "head") && !relHas(el, "alternate") && a("disabled") === undefined && /all|screen/.test(media));
+        } else if (relHas(el, "preload") && a("as") === "font") add("font", a("href"));
+        else if (relHas(el, "icon") || relHas(el, "manifest") || relHas(el, "preload") || relHas(el, "modulepreload")) add("other", a("href"));
+        break;
+      }
+      case "img":
+        add("image", a("src") ?? a("data-src"));
+        for (const u of srcset(a("srcset"))) add("image", u, false, true);
+        break;
+      case "source":
+        add("media", a("src"));
+        for (const u of srcset(a("srcset"))) add("image", u, false, true);
+        break;
+      case "iframe":
+        add("iframe", a("src"));
+        break;
+      case "video":
+      case "audio":
+      case "embed":
+      case "track":
+        add("media", a("src"));
+        if (el.name === "video") add("image", a("poster"));
+        break;
+      case "object":
+        add("media", a("data"));
+        break;
+      case "form":
+        add("form", a("action"));
+        break;
+    }
+  }
+  return out;
 }
 
 function imgAlt(el: Element): string {

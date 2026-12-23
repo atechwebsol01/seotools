@@ -4,6 +4,8 @@ import tls from "node:tls";
 import type { Finding, Metric, Section, Status } from "@/lib/report";
 import { FetchRefused, normaliseTarget, safeFetch, safeLookup } from "../safe-fetch";
 import { kb, plural } from "../page";
+import { auditFix, auditItems, type PsiDetails } from "./psi-details";
+import { emailFindings } from "./email";
 
 /* ---------------------------------------------------------------- headers */
 
@@ -110,6 +112,39 @@ export async function headerSections(target: string): Promise<Section[]> {
   });
   const passed = security.filter((f) => f.status === "pass").length;
   const grade = ["F", "E", "D", "C", "B", "A", "A+"][passed] ?? "F";
+
+  // Which HTTP version the server offers. Our own request speaks HTTP/1.1, so
+  // ask the server directly (TLS ALPN), and read Alt-Svc for HTTP/3.
+  const host = new URL(res.finalUrl).hostname;
+  const alpn = https ? await negotiateAlpn(host) : null;
+  const h3 = /\bh3(-\d+)?=/.test(h["alt-svc"] ?? "");
+  const protocol = h3 ? "HTTP/3" : alpn === "h2" ? "HTTP/2" : "HTTP/1.1";
+  findings.push(
+    alpn === "h2"
+      ? { id: "http2", status: "pass", title: `Serves HTTP/2${h3 ? " and HTTP/3" : ""}`, detail: h3 ? undefined : "HTTP/3 (QUIC) is optional; some CDNs add it for faster loading on weak mobile connections." }
+      : https
+        ? {
+            id: "http2",
+            status: "warn",
+            title: "Only HTTP/1.1",
+            detail: "HTTP/2 loads a page's files in parallel over one connection, which is noticeably faster on phones.",
+            fix: "Turn on HTTP/2 in your host's or CDN's settings (on nginx: listen 443 ssl; http2 on;).",
+          }
+        : { id: "http2", status: "info", title: "HTTP/2 needs https", detail: "Browsers only use HTTP/2 over a secure connection." },
+  );
+  findings.push(...cspNotes(h["content-security-policy"], h["content-security-policy-report-only"]));
+  const hsts = /max-age=(\d+)/i.exec(h["strict-transport-security"] ?? "");
+  if (hsts && Number(hsts[1]) < 15_552_000) {
+    findings.push({
+      id: "hsts-short",
+      status: "info",
+      title: `HSTS lasts only ${plural(Math.round(Number(hsts[1]) / 86_400), "day")}`,
+      detail: "Browsers forget the https-only rule after this time. Six months or more is the usual minimum.",
+      fix: "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+    });
+  }
+  const cookies = cookieRows(h["set-cookie"]);
+  if (cookies.length) findings.push(...cookieFindings(cookies, https));
   return [
     {
       id: "summary",
@@ -118,13 +153,25 @@ export async function headerSections(target: string): Promise<Section[]> {
         { label: "Status", value: String(res.status), status: res.status < 400 ? "pass" : "fail" },
         { label: "First byte", value: `${res.ttfbMs} ms`, status: res.ttfbMs < 600 ? "pass" : "warn" },
         { label: "Total time", value: `${res.totalMs} ms` },
-        { label: "HTTP version", value: res.httpVersion },
+        { label: "HTTP version", value: protocol, status: protocol === "HTTP/1.1" && https ? "warn" : "pass" },
         { label: "Size", value: `${kb(res.transferBytes)} sent` },
         { label: "Security grade", value: grade, status: passed >= 5 ? "pass" : passed >= 3 ? "warn" : "fail" },
       ],
     },
     { id: "server", title: "Speed and server", findings },
     { id: "security", title: `Security headers (${passed} of ${SECURITY_HEADERS.length})`, findings: security },
+    ...(cookies.length
+      ? [
+          {
+            id: "cookies",
+            title: `Cookies set by this page (${cookies.length})`,
+            table: {
+              columns: ["Cookie", "Secure", "HttpOnly", "SameSite"],
+              rows: cookies.map((c) => [c.name, c.secure ? "Yes" : "No", c.httpOnly ? "Yes" : "No", c.sameSite || "—"]),
+            },
+          } satisfies Section,
+        ]
+      : []),
     {
       id: "all",
       title: "All response headers",
@@ -135,6 +182,139 @@ export async function headerSections(target: string): Promise<Section[]> {
 
 function title(header: string) {
   return header.replace(/(^|-)([a-z])/g, (_, dash: string, c: string) => dash + c.toUpperCase());
+}
+
+/** The protocol the server picks when offered HTTP/2 and HTTP/1.1, or null if we couldn't ask. */
+function negotiateAlpn(host: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const socket = tls.connect({
+      host,
+      port: 443,
+      servername: host,
+      lookup: safeLookup,
+      ALPNProtocols: ["h2", "http/1.1"],
+      rejectUnauthorized: false,
+      timeout: 8_000,
+    });
+    socket.once("secureConnect", () => {
+      resolve(socket.alpnProtocol || "http/1.1");
+      socket.end();
+    });
+    socket.once("timeout", () => {
+      socket.destroy();
+      resolve(null);
+    });
+    socket.once("error", () => resolve(null));
+  });
+}
+
+/** Weak spots in a Content-Security-Policy that the "is it set" check can't see. */
+export function cspNotes(policy: string | undefined, reportOnly: string | undefined): Finding[] {
+  if (!policy) {
+    return reportOnly
+      ? [{ id: "csp-report-only", status: "info", title: "Content-Security-Policy is in report-only mode", detail: "Browsers report what it would block but block nothing yet. Switch to Content-Security-Policy once the reports are clean." }]
+      : [];
+  }
+  const directives = new Map<string, string[]>();
+  for (const part of policy.split(";")) {
+    const [name, ...values] = part.trim().split(/\s+/);
+    if (name && !directives.has(name.toLowerCase())) directives.set(name.toLowerCase(), values);
+  }
+  const scripts = directives.get("script-src") ?? directives.get("default-src") ?? [];
+  const notes: Finding[] = [];
+  const hasNonceOrHash = scripts.some((v) => /^'(nonce-|sha(256|384|512)-)/i.test(v));
+  if (scripts.includes("'unsafe-inline'") && !hasNonceOrHash && !scripts.includes("'strict-dynamic'")) {
+    notes.push({
+      id: "csp-inline",
+      status: "info",
+      title: "Content-Security-Policy allows inline scripts",
+      detail: "script-src has 'unsafe-inline', so an injected <script> would still run. That removes most of the protection CSP gives against cross-site scripting.",
+      fix: "Move inline scripts into files, or allow each one by hash or nonce, then remove 'unsafe-inline' from script-src.",
+    });
+  }
+  if (scripts.includes("'unsafe-eval'")) {
+    notes.push({
+      id: "csp-eval",
+      status: "info",
+      title: "Content-Security-Policy allows eval()",
+      detail: "script-src has 'unsafe-eval'. Some older libraries need it; most sites don't.",
+      fix: "Remove 'unsafe-eval' and test the site.",
+    });
+  }
+  if (scripts.some((v) => v === "*" || v === "https:" || v === "http:")) {
+    notes.push({
+      id: "csp-wildcard",
+      status: "info",
+      title: "Content-Security-Policy lets scripts load from any site",
+      fix: "List the script hosts you use instead of * or https:.",
+    });
+  }
+  if (!directives.has("object-src") && !(directives.get("default-src") ?? []).includes("'none'")) {
+    notes.push({ id: "csp-object", status: "info", title: "Content-Security-Policy doesn't set object-src", fix: "Add object-src 'none' (plugins are an old attack route and no current site needs them)." });
+  }
+  return notes;
+}
+
+export interface CookieRow {
+  name: string;
+  secure: boolean;
+  httpOnly: boolean;
+  sameSite: string;
+}
+
+export function cookieRows(header: string | undefined): CookieRow[] {
+  if (!header) return [];
+  return header
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [pair, ...attrs] = line.split(";").map((p) => p.trim());
+      const lower = attrs.map((a) => a.toLowerCase());
+      return {
+        name: pair.split("=")[0] ?? "",
+        secure: lower.includes("secure"),
+        httpOnly: lower.includes("httponly"),
+        sameSite: attrs.find((a) => /^samesite=/i.test(a))?.split("=")[1] ?? "",
+      };
+    });
+}
+
+function cookieFindings(cookies: CookieRow[], https: boolean): Finding[] {
+  const out: Finding[] = [];
+  const insecure = cookies.filter((c) => !c.secure);
+  if (https && insecure.length) {
+    out.push({
+      id: "cookie-secure",
+      status: "warn",
+      title: `${plural(insecure.length, "cookie")} without Secure`,
+      detail: "Without Secure, a browser may send the cookie over plain http, where others on the network can read it.",
+      fix: "Add Secure to every cookie on an https site.",
+      items: insecure.map((c) => c.name),
+    });
+  }
+  const readable = cookies.filter((c) => !c.httpOnly);
+  if (readable.length) {
+    out.push({
+      id: "cookie-httponly",
+      status: "info",
+      title: `${plural(readable.length, "cookie")} readable by JavaScript (no HttpOnly)`,
+      detail: "Fine for preferences and analytics. Login and session cookies should be HttpOnly so an injected script can't steal them.",
+      items: readable.map((c) => c.name),
+    });
+  }
+  const noSameSite = cookies.filter((c) => !c.sameSite);
+  if (noSameSite.length) {
+    out.push({
+      id: "cookie-samesite",
+      status: "info",
+      title: `${plural(noSameSite.length, "cookie")} without SameSite`,
+      detail: "Browsers treat these as SameSite=Lax. Setting it yourself makes the behaviour clear.",
+      items: noSameSite.map((c) => c.name),
+    });
+  }
+  if (!out.length) out.push({ id: "cookies", status: "pass", title: `${plural(cookies.length, "cookie")}, all Secure, HttpOnly and SameSite` });
+  return out;
 }
 
 /* -------------------------------------------------------------------- SSL */
@@ -287,7 +467,6 @@ export async function dnsSections(target: string): Promise<Section[]> {
   ]);
   if (!a && !aaaa && !cname && !ns && !mx) throw new FetchRefused(`No DNS records found for ${host}.`);
   const txtFlat = (txt ?? []).map((r) => r.join(""));
-  const spf = txtFlat.filter((t) => /^v=spf1/i.test(t));
   const dmarcRec = (dmarc ?? []).map((r) => r.join("")).find((t) => /^v=DMARC1/i.test(t));
   const findings: Finding[] = [];
   findings.push(
@@ -312,27 +491,18 @@ export async function dnsSections(target: string): Promise<Section[]> {
       ? { id: "ns", status: "pass", title: `${plural(ns!.length, "name server")}`, detail: ns!.join(", ") }
       : { id: "ns", status: "warn", title: ns?.length ? "Only one name server" : "No name servers found", fix: "Use at least two name servers (your registrar or DNS host provides them)." },
   );
-  if (mx?.length) {
-    findings.push({ id: "mx", status: "pass", title: `Receives email (${plural(mx.length, "mail server")})`, detail: mx.sort((x, y) => x.priority - y.priority).map((m) => m.exchange).join(", ") });
-  } else {
-    findings.push({ id: "mx", status: "info", title: "No mail servers (MX)", detail: `${apex} can't receive email.` });
-  }
-  findings.push(
-    spf.length === 1
-      ? { id: "spf", status: "pass", title: "SPF is set", detail: spf[0] }
-      : spf.length > 1
-        ? { id: "spf", status: "fail", title: `${spf.length} SPF records`, detail: "Receivers treat more than one SPF record as an error, so your email may go to spam.", fix: "Merge them into one v=spf1 record.", items: spf }
-        : { id: "spf", status: mx?.length ? "warn" : "info", title: "No SPF record", detail: "SPF lists the servers allowed to send email for your domain. Without it, your messages are more likely to land in spam, and others can fake your address more easily.", fix: 'Add a TXT record like "v=spf1 include:_spf.google.com ~all" (your email provider tells you the exact value).' },
-  );
-  findings.push(
-    dmarcRec
-      ? { id: "dmarc", status: /p=(quarantine|reject)/i.test(dmarcRec) ? "pass" : "warn", title: /p=none/i.test(dmarcRec) ? "DMARC is set but only monitors (p=none)" : "DMARC is set", detail: dmarcRec, fix: /p=none/i.test(dmarcRec) ? "Once reports look clean, move to p=quarantine, then p=reject." : undefined }
-      : { id: "dmarc", status: mx?.length ? "warn" : "info", title: "No DMARC record", detail: "Gmail and Yahoo now require DMARC from bulk senders. It stops others sending email in your name.", fix: `Add a TXT record at _dmarc.${apex}: "v=DMARC1; p=none; rua=mailto:dmarc@${apex}" and tighten it later.` },
-  );
+  const email = await emailFindings({ apex, mx, txt: txtFlat, dmarc: dmarcRec });
+  findings.push(...email.findings);
   findings.push(
     caa?.length
       ? { id: "caa", status: "pass", title: "CAA set: only named authorities may issue certificates", detail: caa.map((c) => Object.entries(c).map(([k, v]) => `${k} ${v}`).join(" ")).join("; ") }
-      : { id: "caa", status: "info", title: "No CAA record", detail: "Optional: CAA names the only certificate authorities allowed to issue SSL certificates for your domain." },
+      : {
+          id: "caa",
+          status: "info",
+          title: "No CAA record",
+          detail: "Optional: CAA names the only certificate authorities allowed to issue SSL certificates for your domain.",
+          fix: `Add a CAA record for ${apex}: 0 issue "letsencrypt.org" (use your own certificate authority's name).`,
+        },
   );
   const rows: (string | number)[][] = [];
   for (const r of a ?? []) rows.push(["A", host, r]);
@@ -342,6 +512,7 @@ export async function dnsSections(target: string): Promise<Section[]> {
   for (const r of ns ?? []) rows.push(["NS", apex, r]);
   for (const r of txtFlat) rows.push(["TXT", apex, r]);
   for (const r of (dmarc ?? []).map((x) => x.join(""))) rows.push(["TXT", `_dmarc.${apex}`, r]);
+  for (const d of email.dkim) rows.push(["TXT (DKIM)", `${d.selector}._domainkey.${apex}`, d.record.slice(0, 120) + (d.record.length > 120 ? "…" : "")]);
   for (const r of caa ?? []) rows.push(["CAA", apex, Object.entries(r).map(([k, v]) => `${k} ${v}`).join(" ")]);
   if (soa) rows.push(["SOA", apex, `${soa.nsname} ${soa.hostmaster} serial ${soa.serial}`]);
   return [
@@ -466,7 +637,7 @@ interface PsiAudit {
   numericValue?: number;
   scoreDisplayMode?: string;
   metricSavings?: Record<string, number>;
-  details?: { type?: string; overallSavingsMs?: number; data?: string };
+  details?: PsiDetails;
 }
 interface PsiMetric {
   percentile: number;
@@ -475,7 +646,7 @@ interface PsiMetric {
 interface PsiResponse {
   lighthouseResult?: {
     finalDisplayedUrl?: string;
-    categories: Record<string, { title: string; score: number | null }>;
+    categories: Record<string, { title: string; score: number | null; auditRefs?: { id: string }[] }>;
     audits: Record<string, PsiAudit>;
   };
   loadingExperience?: { metrics?: Record<string, PsiMetric>; overall_category?: string };
@@ -551,9 +722,17 @@ export async function speedSections(target: string, strategy: "mobile" | "deskto
     .filter((a) => savings(a) > 0)
     .sort((a, b) => savings(b) - savings(a))
     .slice(0, 8);
-  const diagnostics = failing
-    .filter((a) => !opportunities.includes(a) && (a.score ?? 1) < 0.5)
-    .slice(0, 10);
+  const diagnostics = failing.filter((a) => !opportunities.includes(a) && (a.score ?? 1) < 0.5);
+  const categoryOf = (id: string) =>
+    Object.entries(lh.categories).find(([, c]) => c.auditRefs?.some((r) => r.id === id))?.[0] ?? "performance";
+  const finding = (a: PsiAudit, status: Status, extra = ""): Finding => ({
+    id: a.id,
+    status,
+    title: `${a.title}${a.displayValue ? ` (${a.displayValue})` : extra}`,
+    detail: stripMarkdown(a.description ?? ""),
+    fix: auditFix(a.id),
+    items: auditItems(a.details),
+  });
   const screenshot = audit("final-screenshot")?.details?.data;
   const sections: Section[] = [
     {
@@ -584,20 +763,21 @@ export async function speedSections(target: string, strategy: "mobile" | "deskto
     sections.push({
       id: "opportunities",
       title: "Biggest speed wins",
-      findings: opportunities.map((o) => ({
-        id: o.id,
-        status: (o.score ?? 0) < 0.5 ? "fail" : "warn",
-        title: `${o.title}${o.displayValue ? ` (${o.displayValue})` : savings(o) >= 100 ? ` (could save about ${(savings(o) / 1000).toFixed(1)} s)` : ""}`,
-        detail: stripMarkdown(o.description ?? ""),
-      })),
+      findings: opportunities.map((o) =>
+        finding(o, (o.score ?? 0) < 0.5 ? "fail" : "warn", savings(o) >= 100 ? ` (could save about ${(savings(o) / 1000).toFixed(1)} s)` : ""),
+      ),
     });
   }
-  if (diagnostics.length) {
-    sections.push({
-      id: "diagnostics",
-      title: "Other problems found",
-      findings: diagnostics.map((d) => ({ id: d.id, status: "warn", title: `${d.title}${d.displayValue ? ` (${d.displayValue})` : ""}`, detail: stripMarkdown(d.description ?? "") })),
-    });
+  // Problems without a time saving, grouped by the Lighthouse category they come from.
+  const GROUPS: [string, string, string][] = [
+    ["performance", "diagnostics", "Other speed problems"],
+    ["accessibility", "accessibility", "Accessibility problems (Lighthouse)"],
+    ["best-practices", "best-practices", "Best-practice problems (Lighthouse)"],
+    ["seo", "lighthouse-seo", "SEO problems (Lighthouse)"],
+  ];
+  for (const [cat, id, title] of GROUPS) {
+    const found = diagnostics.filter((d) => categoryOf(d.id) === cat).slice(0, 10);
+    if (found.length) sections.push({ id, title, findings: found.map((d) => finding(d, "warn")) });
   }
   if (screenshot) sections.push({ id: "screenshot", title: "How the page finished loading", image: { src: screenshot, alt: `Screenshot of ${url} on ${strategy}` } });
   return sections;

@@ -22,7 +22,7 @@ export function HeroVisual() {
             yourbusiness.com
           </div>
           <div className="hint" style={{ margin: 0 }}>
-            16 checks · 52 seconds
+            18 checks · 58 seconds
           </div>
         </div>
       </div>

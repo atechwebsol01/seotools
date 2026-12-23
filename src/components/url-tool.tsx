@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Report } from "@/lib/report";
 import { ReportView } from "./report/report-view";
 
-export async function runTool(slug: string, url: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Report> {
+export async function runTool(slug: string, url: string, extra: Record<string, unknown> = {}, signal?: AbortSignal): Promise<Report> {
   const res = await fetch(`/api/tools/${slug}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

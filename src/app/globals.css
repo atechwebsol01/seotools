@@ -384,6 +384,38 @@ label.lbl {
   border-color: var(--blue);
   color: #fff;
 }
+.chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* Audit area picker under the address box */
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+}
+.picker-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-right: 0.2rem;
+}
+.picker .chip {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.7rem;
+}
+.bulk-input {
+  width: 100%;
+  min-height: 11rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  resize: vertical;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -826,11 +858,13 @@ details.faq p {
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
 }
 .finding {
   display: grid;
-  grid-template-columns: auto 1fr;
+  /* minmax(0, ...) lets long records and addresses wrap instead of widening the card */
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.8rem 0.9rem;
   border-radius: 12px;
@@ -882,6 +916,7 @@ details.faq p {
   font-size: 0.9rem;
   margin-top: 0.45rem;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .finding .fix b {
   color: var(--cyan);
