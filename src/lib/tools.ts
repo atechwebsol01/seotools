@@ -195,7 +195,7 @@ export const TOOLS: Tool[] = [
     short: "Follows your links across up to 50 pages: broken pages, duplicate titles, orphans.",
     seoTitle: "Free Site Crawler: Find Broken Pages & Duplicate Titles",
     seoDescription:
-      "Crawl up to 50 pages of your website like a search engine: broken pages, redirects, missing or duplicate titles and descriptions, missing H1s, thin pages and pages no link points to.",
+      "Crawl up to 50 pages like a search engine: broken pages, redirects, duplicate titles and descriptions, missing H1s, thin pages and orphan pages.",
     input: "url",
     server: true,
     icon: "Workflow",
@@ -298,7 +298,7 @@ export const TOOLS: Tool[] = [
     category: "ai",
     short: "Can ChatGPT, Perplexity and other AI assistants read and cite your site?",
     seoTitle: "AI Crawler Checker: Is Your Site Ready for AI Search?",
-    seoDescription: "Check whether AI search assistants and AI training crawlers (GPTBot, OAI-SearchBot, PerplexityBot, Google-Extended, CCBot and more) may crawl your site, plus llms.txt and structured data.",
+    seoDescription: "Can ChatGPT, Perplexity and Claude read and cite your site? Checks robots.txt for 17 AI crawlers, firewalls, JavaScript-only text, schema and llms.txt.",
     input: "url",
     server: true,
     icon: "Sparkles",
@@ -318,7 +318,7 @@ export const TOOLS: Tool[] = [
     category: "technical",
     short: "Status, response time, HTTP/2, compression, caching, cookies and a security-header grade.",
     seoTitle: "HTTP Header Checker & Security Headers Test",
-    seoDescription: "See a page's HTTP status and response headers, time to first byte, HTTP/2 and HTTP/3, compression, caching and cookie flags, and grade its security headers (HSTS, CSP, X-Frame-Options and more).",
+    seoDescription: "See a page's status, headers, server time, HTTP/2 and HTTP/3, compression and cookies, and grade its security headers: HSTS, CSP, X-Frame-Options.",
     input: "url",
     server: true,
     icon: "ServerCog",
@@ -339,7 +339,7 @@ export const TOOLS: Tool[] = [
     short: "Every file a page loads: insecure http:// files, scripts that block the page, other sites.",
     seoTitle: "Mixed Content Checker & Page Resources Scanner",
     seoDescription:
-      "Find insecure http:// scripts, styles, images and frames on an https page, scripts in the <head> that block rendering, and every other site a page loads files from.",
+      "Find insecure http:// scripts, styles and images on an https page, render-blocking scripts in the <head>, and every other site a page loads files from.",
     input: "url",
     server: true,
     icon: "ShieldHalf",
@@ -360,7 +360,7 @@ export const TOOLS: Tool[] = [
     short: "What a site is built with: CMS, framework, server, hosting, analytics, payments.",
     seoTitle: "What Is This Website Built With? Technology Checker",
     seoDescription:
-      "See what any website is built with: WordPress, Shopify, Next.js or another CMS or framework, its web server, hosting and CDN, analytics, payment and chat tools, and whether search engines can read its content without JavaScript.",
+      "See what a website is built with: WordPress, Shopify, Next.js or another CMS, its server, hosting and CDN, analytics, payments and chat tools.",
     input: "url",
     server: true,
     icon: "Layers",
@@ -423,7 +423,7 @@ export const TOOLS: Tool[] = [
     short: "Will your email reach the inbox? SPF lookups, DKIM keys, DMARC policy, MTA-STS.",
     seoTitle: "SPF, DKIM & DMARC Checker: Email Deliverability Test",
     seoDescription:
-      "Check a domain's email security: SPF record and its 10-lookup limit, DKIM keys for Google, Microsoft, Brevo, Mailchimp and more, DMARC policy and reports, MTA-STS, TLS-RPT and BIMI.",
+      "Check a domain's email security: SPF and its 10-lookup limit, DKIM keys for Google, Microsoft, Brevo and more, DMARC policy, MTA-STS and BIMI.",
     input: "domain",
     server: true,
     icon: "MailCheck",

@@ -12,6 +12,7 @@ import { SchemaGenerator } from "@/components/tools/schema-generator";
 import { SerpPreviewTool } from "@/components/tools/serp-preview";
 import { WordCounter } from "@/components/tools/word-counter";
 import { UrlTool } from "@/components/url-tool";
+import { pageMeta, PUBLISHER } from "@/lib/seo";
 import { AUDIT, CATEGORIES, SITE_URL, TOOLS, toolBySlug } from "@/lib/tools";
 
 export const dynamicParams = false;
@@ -23,12 +24,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/tools/[slug]">): Promise<Metadata> {
   const tool = toolBySlug((await params).slug);
   if (!tool) return {};
-  return {
-    title: tool.seoTitle,
-    description: tool.seoDescription,
-    alternates: { canonical: `/tools/${tool.slug}` },
-    openGraph: { title: tool.seoTitle, description: tool.seoDescription, url: `/tools/${tool.slug}` },
-  };
+  return pageMeta({ title: tool.seoTitle, description: tool.seoDescription, path: `/tools/${tool.slug}` });
 }
 
 const CLIENT_TOOLS: Record<string, () => React.ReactNode> = {
@@ -70,8 +66,9 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
       operatingSystem: "Any",
       url: `${SITE_URL}/tools/${tool.slug}`,
       description: tool.seoDescription,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-      publisher: { "@type": "Organization", name: "ATECH Web Solutions", url: "https://atechwebsolutions.com" },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "NGN" },
+      isAccessibleForFree: true,
+      publisher: PUBLISHER,
     },
     {
       "@context": "https://schema.org",

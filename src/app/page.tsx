@@ -4,9 +4,13 @@ import { HireCta } from "@/components/chrome";
 import { HeroForm } from "@/components/hero-form";
 import { HeroVisual } from "@/components/hero-visual";
 import { ToolGrid } from "@/components/tool-grid";
+import { OG_BASE, PUBLISHER } from "@/lib/seo";
 import { SITE_URL, TOOLS } from "@/lib/tools";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { ...OG_BASE, url: "/", title: "Free SEO Tools & Website Audit | ATECH SEO Tools" },
+};
 
 const FAQ: [string, string][] = [
   ["Are the tools really free?", "Yes. No account, no trial, no limit beyond a fair-use cap per minute so one visitor can't slow the site for everyone."],
@@ -32,7 +36,21 @@ export default function Home() {
       "@type": "WebSite",
       name: "ATECH SEO Tools",
       url: SITE_URL,
-      publisher: { "@type": "Organization", name: "ATECH Web Solutions", url: "https://atechwebsolutions.com", logo: `${SITE_URL}/logo.png` },
+      inLanguage: "en",
+      publisher: PUBLISHER,
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: "ATECH SEO Tools",
+      url: SITE_URL,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Any",
+      browserRequirements: "Requires a modern web browser",
+      description: "Free website audit and SEO tools: speed, meta tags, broken links, sitemaps, SSL, DNS, email security and AI search readiness. No sign-up, no ads.",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "NGN" },
+      isAccessibleForFree: true,
+      publisher: { "@id": PUBLISHER["@id"] },
     },
     {
       "@context": "https://schema.org",
@@ -123,7 +141,7 @@ export default function Home() {
       <div className="wrap" style={{ marginTop: "3rem" }}>
         <HireCta />
       </div>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
     </>
   );
 }

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { USER_AGENT_PUBLIC } from "@/lib/bot-info";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "About our crawler (ATECH-SEOTools bot)",
-  description: "What the ATECH-SEOTools crawler is, when it visits, and how to block it.",
-  alternates: { canonical: "/bot" },
-};
+  description: "What the ATECH-SEOTools crawler is, when it visits your site, what it fetches, and how to block it in robots.txt.",
+  path: "/bot",
+});
 
 export default function BotPage() {
   return (

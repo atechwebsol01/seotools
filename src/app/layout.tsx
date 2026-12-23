@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { SiteFooter, SiteHeader } from "@/components/chrome";
 import { CommandPalette } from "@/components/palette";
 import { themeScript } from "@/components/theme";
+import { OG_BASE } from "@/lib/seo";
 import { SITE_URL } from "@/lib/tools";
 import "./globals.css";
 
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
     "Free website audit and SEO tools: page speed, meta tags, broken links, sitemaps, SSL, DNS and AI search. No sign-up, no ads.",
   applicationName: "ATECH SEO Tools",
   authors: [{ name: "ATECH Web Solutions", url: "https://atechwebsolutions.com" }],
-  openGraph: { type: "website", siteName: "ATECH SEO Tools", locale: "en" },
+  openGraph: { ...OG_BASE, url: "/" },
   twitter: { card: "summary_large_image", site: "@atechwebsol" },
 };
 
