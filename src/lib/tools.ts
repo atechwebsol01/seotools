@@ -159,7 +159,7 @@ export const TOOLS: Tool[] = [
     server: true,
     icon: "Braces",
     about: [
-      "Structured data is a small block of code that states facts about a page in a form machines can't misread: this is a product, it costs ₦25,000, it's in stock, it has 4.6 stars. Google uses it for rich results, and AI assistants use it to describe you correctly.",
+      "Structured data is a small block of code that states facts about a page in a form machines can't misread: this is a product, it costs €25, it's in stock, it has 4.6 stars. Google uses it for rich results, and AI assistants use it to describe you correctly.",
       "We find every JSON-LD block and microdata item on the page, check that it parses, and check the properties Google needs for common types.",
     ],
     faq: [

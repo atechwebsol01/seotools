@@ -66,7 +66,7 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
       operatingSystem: "Any",
       url: `${SITE_URL}/tools/${tool.slug}`,
       description: tool.seoDescription,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "NGN" },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
       isAccessibleForFree: true,
       publisher: PUBLISHER,
     },

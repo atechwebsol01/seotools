@@ -94,7 +94,7 @@ export function GetFixed({ report, title }: { report: Report; title: string }) {
         <h2 id="get-fixed-title">{count ? `Get ${count === 1 ? "this" : `these ${count}`} fixed` : "Keep it this way"}</h2>
         <p>
           {count
-            ? "Send this report to ATECH Web Solutions. We reply within one working day with what it takes and a fixed price. SEO and speed fixes start at ₦150,000 (£400)."
+            ? "Send this report to ATECH Web Solutions. We reply within one working day with what it takes and a fixed price. SEO and speed fixes start at €500."
             : "Nothing to fix here. If you're planning a new site or a redesign, ATECH Web Solutions builds sites that pass these checks from day one."}
         </p>
         <a className="btn btn-ghost btn-sm" href={whatsapp} target="_blank" rel="noopener">

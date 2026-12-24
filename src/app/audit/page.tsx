@@ -15,7 +15,7 @@ const FAQ: [string, string][] = [
   ["What does the audit check?", "Speed on a phone (Google Lighthouse and real-visitor Core Web Vitals), titles, descriptions, headings, images and share tags, up to 25 pages of the site, every link on the page, robots.txt, the sitemap, redirects, the SSL certificate, security headers, AI search readiness, domain registration and email security (SPF, DKIM, DMARC)."],
   ["How long does it take?", "About a minute. The speed test is the slowest part, because Google loads your page in a real browser."],
   ["Is it really free?", "Yes. No account, no email, no limit beyond a fair-use cap per minute. Nothing is stored."],
-  ["Can you fix what it finds?", "Yes. ATECH Web Solutions fixes speed, technical SEO, structured data and security for businesses in Nigeria and the UK. Send the report from the results page and we reply with what it takes and a fixed price."],
+  ["Can you fix what it finds?", "Yes. ATECH Web Solutions fixes speed, technical SEO, structured data and security for businesses anywhere. Send the report from the results page and we reply with what it takes and a fixed price."],
 ];
 
 export default function AuditPage() {
@@ -64,7 +64,7 @@ const jsonLd = [
     applicationCategory: "BusinessApplication",
     operatingSystem: "Any",
     description: DESCRIPTION,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "NGN" },
+    offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
     isAccessibleForFree: true,
     publisher: PUBLISHER,
   },

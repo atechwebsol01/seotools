@@ -37,7 +37,7 @@ const FIELDS: Record<Exclude<Kind, "FAQPage" | "BreadcrumbList">, [string, strin
     ["postalCode", "Postcode"],
     ["addressCountry", "Country code", "NG"],
     ["openingHours", "Opening hours", "Mo-Fr 09:00-18:00, Sa 10:00-16:00"],
-    ["priceRange", "Price range", "₦₦"],
+    ["priceRange", "Price range", "€€"],
   ],
   Product: [
     ["name", "Product name"],
@@ -46,7 +46,7 @@ const FIELDS: Record<Exclude<Kind, "FAQPage" | "BreadcrumbList">, [string, strin
     ["brand", "Brand"],
     ["sku", "SKU"],
     ["price", "Price", "25000"],
-    ["priceCurrency", "Currency", "NGN"],
+    ["priceCurrency", "Currency", "EUR"],
     ["availability", "Availability", "InStock"],
     ["url", "Product page address", "https://"],
     ["ratingValue", "Average rating (optional)", "4.6"],

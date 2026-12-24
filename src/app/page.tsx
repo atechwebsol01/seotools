@@ -48,7 +48,7 @@ export default function Home() {
       operatingSystem: "Any",
       browserRequirements: "Requires a modern web browser",
       description: "Free website audit and SEO tools: speed, meta tags, broken links, sitemaps, SSL, DNS, email security and AI search readiness. No sign-up, no ads.",
-      offers: { "@type": "Offer", price: "0", priceCurrency: "NGN" },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
       isAccessibleForFree: true,
       publisher: { "@id": PUBLISHER["@id"] },
     },
